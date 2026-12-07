@@ -117,6 +117,26 @@ public class MbBridge {
         });
     }
 
+    /** Seit 1.1: dunkle Statusleisten-Symbole auf dem hellen Papier, helle im Nachtmodus. */
+    @JavascriptInterface
+    public void setLightBars(final boolean light) {
+        activity.runOnUiThread(() -> {
+            android.view.Window w = activity.getWindow();
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.view.WindowInsetsController c = w.getInsetsController();
+                if (c == null) return;
+                int mask = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                        | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                c.setSystemBarsAppearance(light ? mask : 0, mask);
+            } else {
+                android.view.View d = w.getDecorView();
+                int f = d.getSystemUiVisibility();
+                f = light ? (f | android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR) : (f & ~android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+                d.setSystemUiVisibility(f);
+            }
+        });
+    }
+
     private static Charset charsetFor(String contentType, byte[] data) {
         String name = null;
         if (contentType != null) { Matcher m = CS_HEADER.matcher(contentType); if (m.find()) name = m.group(1); }

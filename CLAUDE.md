@@ -35,6 +35,8 @@ Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
 - Alles in `web/index.html`, kein Framework. Netz nur über
   `MbAndroid.fetchUrl(url, id)` → `window.mbFetched(id, status)` →
   `takeFetched(id)` (Text, Zeichensatz schon dekodiert). Nur https.
+- Bezahlartikel (`isPaywalled`) werden beim Abruf verworfen, außer bei
+  mainpost.de (Daniels Wunsch). 👍/ok/👎: `ok` lernt nichts (`rv()` = 0).
 - Keine Google- oder YouTube-Feeds, kein X (kostet), kein eigener Server,
   keine Cloud-KI. Daten nur in localStorage auf dem Gerät.
 - Quellen in `SEED_SOURCES` sind von Hand geprüft (HTTP 200, aktuelle

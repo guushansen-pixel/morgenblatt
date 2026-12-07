@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1 (2026-12-07)
+
+- Bezahlartikel fallen raus: heise+, BTC-ECHO Plus+, Handelsblatt H_PLUS, FAZ /premium/
+  (erkannt an den Markierungen im Feed). Main-Post bleibt bewusst drin. Die Kopfzeile
+  zeigt, wie viele weggelassen wurden.
+- Neuer Knopf „ok“ zwischen 👍 und 👎: passt so, weder mehr noch weniger. Lernt nichts.
+- Statusleiste: dunkle Symbole auf dem hellen Papier, helle im Nachtmodus
+  (Brücke `setLightBars`).
+
 ## 1.0 (2026-12-07)
 
 Erste Version.

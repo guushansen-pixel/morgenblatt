@@ -60,6 +60,8 @@ h2.sec { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color
 .art .acts { display: flex; gap: 6px; margin-top: 8px; }
 .art .acts button { padding: 6px 12px; font-size: 14px; border-radius: 999px; }
 .art .acts button.on-up { background: rgba(46,156,99,0.18); box-shadow: inset 0 0 0 1px var(--good); }
+.art .acts button.okb { font-weight: 700; font-size: 14px; letter-spacing: .02em; color: var(--muted); }
+.art .acts button.on-ok { background: rgba(120,130,150,0.16); box-shadow: inset 0 0 0 1px var(--muted); color: var(--txt); }
 .art .acts button.on-down { background: rgba(196,69,58,0.14); box-shadow: inset 0 0 0 1px var(--bad); }
 .art.down { opacity: .45; }
 .tag { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--on-acc); background: var(--acc); border-radius: 4px; padding: 1px 6px; margin-right: 6px; vertical-align: 2px; }
@@ -268,6 +270,17 @@ function fixEntities(xml) {
     return c === '&' + n + ';' ? '&amp;' + n + ';' : c.replace(/&/g, '&amp;').replace(/</g, '&lt;');
   });
 }
+/**
+ * Bezahlartikel erkennen (rein), an den Markierungen, die die Feeds selbst mitliefern:
+ * heise+ (Titel "heise+ | ..."), BTC-ECHO (Kategorie "Plus+"), Handelsblatt
+ * (accessCategory H_PLUS), FAZ (Link /premium/), allgemein /plus/ oder /pro/ im Pfad.
+ * Main-Post bleibt bewusst drin (Pruefung auf mainpost.de in fetchAll), auf Daniels Wunsch (2026-12-07).
+ */
+function isPaywalled(title, link, cats) {
+  if (/^\s*(heise\+|t3n pro|F\+|SZ Plus)\s*[|:]/i.test(title || '')) return true;
+  if (/\/(premium|plus|pro)\//i.test(String(link || '').replace(/^https?:\/\/[^/]+/, ''))) return true;
+  return (cats || []).some(c => /^(plus\+?|h_plus|premium|paid|abo|bezahl)/i.test(String(c).trim()));
+}
 function parseFeed(xml) {
   let doc = new DOMParser().parseFromString(xml, 'text/xml');
   if (doc.getElementsByTagName('parsererror').length) doc = new DOMParser().parseFromString(fixEntities(xml), 'text/xml');
@@ -284,7 +297,8 @@ function parseFeed(xml) {
     const dEl = kid(n, ['pubDate', 'published', 'updated', 'dc:date', 'date']);
     const sEl = kid(n, ['description', 'summary', 'content:encoded', 'content', 'itunes:summary']);
     const d = dEl ? Date.parse(dEl.textContent.trim()) : NaN;
-    return { t: stripHtml(tEl ? tEl.textContent : ''), s: twoSentences(sEl ? sEl.textContent : ''), l: link, d: isNaN(d) ? 0 : d,
+    const cats = [].slice.call(n.getElementsByTagName('category')).concat([].slice.call(n.getElementsByTagName('media:category'))).map(c => c.textContent);
+    return { pay: isPaywalled(tEl ? tEl.textContent : '', link, cats), t: stripHtml(tEl ? tEl.textContent : '').replace(/^heise\+\s*\|\s*/i, ''), s: twoSentences(sEl ? sEl.textContent : ''), l: link, d: isNaN(d) ? 0 : d,
       pod: !!n.getElementsByTagName('enclosure')[0] && /audio/.test((n.getElementsByTagName('enclosure')[0].getAttribute('type') || '')) };
   }).filter(x => x.t && /^https?:\/\//.test(x.l));
 }
@@ -421,7 +435,7 @@ function getText(url) {
 }
 async function fetchAll(onProgress) {
   const srcs = db.sources.filter(s => s.on && !(topicById(s.topic) || {}).off);
-  let done = 0, ok = 0; const now = Date.now(), known = new Set(db.items.map(i => i.id)); let added = 0;
+  let done = 0, ok = 0; const now = Date.now(), known = new Set(db.items.map(i => i.id)); let added = 0, paid = 0;
   const queue = srcs.slice();
   async function worker() {
     while (queue.length) {
@@ -433,6 +447,7 @@ async function fetchAll(onProgress) {
         let n = 0;
         list.slice(0, 60).forEach(x => {
           if (src.need && !src.need.some(w => hasWord(x.t + ' ' + x.s, w))) return;
+          if (x.pay && !/mainpost\.de/.test(src.url) && !db.settings.showPaid) { paid++; return; }
           const id = hashId(x.l);
           if (known.has(id)) return;
           known.add(id); added++; n++;
@@ -449,7 +464,7 @@ async function fetchAll(onProgress) {
   const keep = new Set(); db.eds.slice(-14).forEach(e => e.ids.concat(e.more || []).forEach(id => keep.add(id)));
   db.items = db.items.filter(i => keep.has(i.id) || db.react[i.id] || now - (i.d || i.f) < 10 * D).slice(-2500);
   saveAll();
-  return { ok, total: srcs.length, added };
+  return { ok, total: srcs.length, added, paid };
 }
 
 // ---------------------------------------------------------------------
@@ -478,7 +493,7 @@ async function refresh(rebuild) {
     const ed = todayEd();
     if (!ed || rebuild) makeEdition();
     else addMore(ed, 99, true);
-    st.textContent = r.ok + ' von ' + r.total + ' Quellen erreicht · ' + r.added + ' neue Meldungen' + (r.ok < r.total ? ' · Details unter Themen' : '');
+    st.textContent = r.ok + ' von ' + r.total + ' Quellen erreicht · ' + r.added + ' neue Meldungen' + (r.paid ? ' · ' + r.paid + ' hinter Bezahlschranke weggelassen' : '') + (r.ok < r.total ? ' · Details unter Themen' : '');
   } catch (e) { st.textContent = 'Abruf fehlgeschlagen: ' + e.message; }
   busy = false; viewEd = null; renderToday();
 }
@@ -510,7 +525,7 @@ function articleHtml(it, ed, lead) {
     (it.s && it.s !== it.t ? '<p>' + esc(it.s) + '</p>' : '') +
     '<div class="meta">' + esc(srcName(it)) + ' · ' + ago(it.d || it.f) + (it.pod ? ' · 🎧 Podcast' : '') + (also.length ? ' · auch bei ' + esc(also.slice(0, 3).join(', ')) : '') + '</div>' +
     (m.why && m.why.length ? '<div class="why">weil: ' + esc(m.why.join(' · ')) + '</div>' : '') +
-    '<div class="acts"><button data-r="1" class="' + (r === 1 ? 'on-up' : '') + '" title="mehr davon">👍</button><button data-r="-1" class="' + (r === -1 ? 'on-down' : '') + '" title="nicht mehr">👎</button>' +
+    '<div class="acts"><button data-r="1" class="' + (r === 1 ? 'on-up' : '') + '" title="mehr davon">👍</button><button data-r="ok" class="okb' + (r === 'ok' ? ' on-ok' : '') + '" title="passt so – weder mehr noch weniger">ok</button><button data-r="-1" class="' + (r === -1 ? 'on-down' : '') + '" title="nicht mehr">👎</button>' +
     '<button data-more="1" title="mehr">⋯</button></div></article>';
 }
 function renderToday() {
@@ -542,16 +557,18 @@ function renderToday() {
   if ($('btn-back')) $('btn-back').onclick = () => { viewEd = null; tab('today'); };
   document.querySelectorAll('#paper .art').forEach(el => {
     const it = itemById(el.dataset.id, ed); if (!it) return;
-    el.querySelectorAll('[data-r]').forEach(b => b.onclick = () => react(it, +b.dataset.r, ed));
+    el.querySelectorAll('[data-r]').forEach(b => b.onclick = () => react(it, b.dataset.r === 'ok' ? 'ok' : +b.dataset.r, ed));
     el.querySelector('[data-more]').onclick = () => itemMenu(it, ed);
   });
 }
+/** Zahlwert einer Wertung: 1 / -1, 'ok' (neutral) und nichts = 0. */
+const rv = v => (v === 1 || v === -1 ? v : 0);
 function react(it, dir, ed) {
-  const prev = db.react[it.id] || 0;
-  if (prev) learn(db.w, it, -prev);          // alte Wertung zuruecknehmen
-  if (prev === dir) delete db.react[it.id]; else { db.react[it.id] = dir; learn(db.w, it, dir); }
+  const prev = db.react[it.id];
+  if (rv(prev)) learn(db.w, it, -rv(prev));  // alte Wertung zuruecknehmen
+  if (prev === dir) delete db.react[it.id]; else { db.react[it.id] = dir; if (rv(dir)) learn(db.w, it, dir); }
   saveAll(); renderToday();
-  if (prev !== dir) toast(dir > 0 ? 'Gemerkt: mehr davon' : 'Gemerkt: weniger davon');
+  if (prev !== dir) toast(dir === 'ok' ? 'Gemerkt: passt so' : dir > 0 ? 'Gemerkt: mehr davon' : 'Gemerkt: weniger davon');
 }
 function itemMenu(it, ed) {
   const src = db.sources.find(s => s.id === it.src);
@@ -706,6 +723,7 @@ function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add(
 function applyTheme() {
   const t = db.settings.theme === 'auto' ? (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : db.settings.theme;
   document.documentElement.dataset.theme = t;
+  if (window.MbAndroid && MbAndroid.setLightBars) MbAndroid.setLightBars(t !== 'dark');
 }
 if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
 
@@ -773,6 +791,12 @@ window.mbTests = function () {
   t('Claude: kaputt -> Fehler', !!parseClaude('kein json', SEED_TOPICS, now).error, true);
   t('Link ohne Protokoll wird https', parseFeed('<rss><channel><item><title>A</title><link>//w.de/1</link></item></channel></rss>')[0].l, 'https://w.de/1');
   t('Beiwerk rutscht nach unten', scoreItem({ t: 'Adventskalender Tag 7', topic: 'wuerzburg', d: 1 }, { topic: {}, source: {}, word: {} }, SEED_TOPICS, 1).s < scoreItem({ t: 'Neue Brücke', topic: 'wuerzburg', d: 1 }, { topic: {}, source: {}, word: {} }, SEED_TOPICS, 1).s, true);
+  t('Paywall: heise+', isPaywalled('heise+ | Was fehlt', 'https://heise.de/a', []), true);
+  t('Paywall: BTC-ECHO Plus+', isPaywalled('Bitcoin', 'https://btc-echo.de/a', ['Plus+']), true);
+  t('Paywall: Handelsblatt H_PLUS', isPaywalled('Zinsen', 'https://handelsblatt.com/a', ['H_PLUS']), true);
+  t('Paywall: FAZ /premium/', isPaywalled('Anleihen', 'https://www.faz.net/premium/meine-finanzen/x', []), true);
+  t('Paywall: frei bleibt frei', isPaywalled('DAX schwach', 'https://www.tagesschau.de/wirtschaft/x', ['Wirtschaft']), false);
+  t('Paywall: heise+-Praefix weg', parseFeed('<rss><channel><item><title>heise+ | Agenten</title><link>https://heise.de/1</link></item></channel></rss>')[0].t, 'Agenten');
   t('XML mit HTML-Entity (&uuml;)', (parseFeed('<rss><channel><item><title>W&uuml;rzburg</title><link>https://w.de/1</link></item></channel></rss>') || [{}])[0].t, 'Würzburg');
   t('Kurzfassung: The-post-Zeile weg', twoSentences('Satz eins. The post X appeared first on Y.'), 'Satz eins.');
   const fails = r.filter(x => x.indexOf('FAIL') === 0).length;
