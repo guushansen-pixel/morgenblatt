@@ -66,6 +66,7 @@ h2.sec { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color
 .art.down { opacity: .45; }
 .tag { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--on-acc); background: var(--acc); border-radius: 4px; padding: 1px 6px; margin-right: 6px; vertical-align: 2px; }
 .tag.claude { background: #D97757; }
+.tag.new { background: var(--good); color: #fff; }
 .end { text-align: center; padding: 24px 0 8px; font-family: var(--serif); }
 .end b { font-size: 18px; }
 
@@ -448,6 +449,7 @@ async function fetchAll(onProgress) {
         list.slice(0, 60).forEach(x => {
           if (src.need && !src.need.some(w => hasWord(x.t + ' ' + x.s, w))) return;
           if (x.pay && !/mainpost\.de/.test(src.url) && !db.settings.showPaid) { paid++; return; }
+          if (x.d && now - x.d > 10 * D) return;   // alte Podcast-Folgen u. a.: wuerden sofort wieder aufgeraeumt
           const id = hashId(x.l);
           if (known.has(id)) return;
           known.add(id); added++; n++;
@@ -474,12 +476,25 @@ function shownMap(exceptDate) { const m = {}; db.eds.forEach(e => { if (e.date !
 function mutedMap() { const m = {}; db.sources.forEach(s => { if (!s.on) m[s.id] = 1; }); return m; }
 function todayEd() { const t = ymd(Date.now()); return db.eds.filter(e => e.date === t && e.by !== 'claude').pop(); }
 let edMeta = {};
-function makeEdition() {
+/**
+ * Ausgabe zusammenstellen. mode:
+ *  'fresh'   erste Ausgabe des Tages
+ *  'refresh' nach Aktualisieren: alles neu bewertet, neue Meldungen kommen rein (Marke "Neu")
+ *  'other'   "Andere Auswahl": alles, was heute schon in der Ausgabe stand, bleibt draussen.
+ *            Gibt null zurueck, wenn danach zu wenig uebrig ist (alte Ausgabe bleibt).
+ * Heute Gezeigtes merkt sich die Ausgabe in seen, damit es nicht zurueckkommt.
+ */
+function makeEdition(mode) {
   decay(db.w, Date.now());
-  const t = ymd(Date.now());
-  const r = buildEdition(db.items, db.w, db.topics, { now: Date.now(), shown: shownMap(t), react: db.react, muted: mutedMap(), size: db.settings.size, perTopic: db.settings.perTopic, maxAgeH: db.settings.maxAgeH, podcastAgeD: db.settings.podcastAgeD });
+  const t = ymd(Date.now()), prev = todayEd();
+  let seen = prev ? (prev.seen || []).slice() : [];
+  if (mode === 'other' && prev) prev.ids.forEach(id => { if (seen.indexOf(id) < 0) seen.push(id); });
+  const shown = Object.assign(shownMap(t), Object.fromEntries(seen.map(id => [id, 1])));
+  const r = buildEdition(db.items, db.w, db.topics, { now: Date.now(), shown, react: db.react, muted: mutedMap(), size: db.settings.size, perTopic: db.settings.perTopic, maxAgeH: db.settings.maxAgeH, podcastAgeD: db.settings.podcastAgeD });
+  if (mode === 'other' && r.ids.length < 3) return null;
   db.eds = db.eds.filter(e => !(e.date === t && e.by !== 'claude'));
-  const ed = { date: t, at: Date.now(), ids: r.ids, more: r.more, meta: r.meta, by: 'feeds' };
+  const ed = { date: t, at: Date.now(), ids: r.ids, more: r.more, meta: r.meta, by: 'feeds', seen,
+    prevAt: mode === 'refresh' && prev ? prev.at : 0 };
   db.eds.push(ed); db.eds = db.eds.slice(-60); saveAll();
   return ed;
 }
@@ -490,10 +505,11 @@ async function refresh(rebuild) {
   st.innerHTML = 'Hole Nachrichten …<div class="bar"><i id="pbar"></i></div>';
   try {
     const r = await fetchAll((d, n) => { const b = $('pbar'); if (b) b.style.width = Math.round(d / n * 100) + '%'; });
-    const ed = todayEd();
-    if (!ed || rebuild) makeEdition();
-    else addMore(ed, 99, true);
-    st.textContent = r.ok + ' von ' + r.total + ' Quellen erreicht · ' + r.added + ' neue Meldungen' + (r.paid ? ' · ' + r.paid + ' hinter Bezahlschranke weggelassen' : '') + (r.ok < r.total ? ' · Details unter Themen' : '');
+    const ed = makeEdition(todayEd() && !rebuild ? 'refresh' : 'fresh');
+    const nNew = ed.prevAt ? ed.ids.filter(id => { const it = db.items.find(i => i.id === id); return it && it.f > ed.prevAt; }).length : 0;
+    st.textContent = r.ok + ' von ' + r.total + ' Quellen erreicht · ' +
+      (ed.prevAt && !r.added ? 'nichts Neues seit ' + new Date(ed.prevAt).toTimeString().slice(0, 5)
+        : r.added + (r.added === 1 ? ' neue Meldung' : ' neue Meldungen') + (ed.prevAt ? ', ' + (nNew ? (r.added === 1 ? 'in der Ausgabe (grün „Neu“)' : nNew + ' davon in der Ausgabe (grün „Neu“)') : 'keine wichtiger als die Ausgabe') : '')) + (r.paid ? ' · ' + r.paid + ' hinter Bezahlschranke weggelassen' : '') + (r.ok < r.total ? ' · Details unter Themen' : '');
   } catch (e) { st.textContent = 'Abruf fehlgeschlagen: ' + e.message; }
   busy = false; viewEd = null; renderToday();
 }
@@ -520,7 +536,7 @@ function articleHtml(it, ed, lead) {
   const also = (m.also || []).map(id => (db.sources.find(s => s.id === id) || { name: id }).name).filter((v, i, a) => a.indexOf(v) === i && v !== srcName(it));
   const tp = topicById(it.topic) || {};
   return '<article class="art' + (lead ? ' lead' : '') + (r === -1 ? ' down' : '') + '" data-id="' + it.id + '">' +
-    '<h3>' + (tp.surprise ? '<span class="tag">Überraschung</span>' : '') + (it.claude ? '<span class="tag claude">Claude</span>' : '') +
+    '<h3>' + (ed.prevAt && it.f > ed.prevAt ? '<span class="tag new">Neu</span>' : '') + (tp.surprise ? '<span class="tag">Überraschung</span>' : '') + (it.claude ? '<span class="tag claude">Claude</span>' : '') +
     (it.l ? '<a href="' + esc(it.l) + '" target="_blank" rel="noopener">' + esc(it.t) + '</a>' : esc(it.t)) + '</h3>' +
     (it.s && it.s !== it.t ? '<p>' + esc(it.s) + '</p>' : '') +
     '<div class="meta">' + esc(srcName(it)) + ' · ' + ago(it.d || it.f) + (it.pod ? ' · 🎧 Podcast' : '') + (also.length ? ' · auch bei ' + esc(also.slice(0, 3).join(', ')) : '') + '</div>' +
@@ -548,12 +564,16 @@ function renderToday() {
   const left = (ed.more || []).filter(id => ed.ids.indexOf(id) < 0).length;
   h += '<div class="end"><b>Das war\'s für heute.</b><div class="muted small" style="margin-top:4px">' + items.length + ' Meldungen' + (viewEd ? '' : ' · gerade eben gelesen statt endlos gescrollt') + '</div></div>';
   if (!viewEd && ed.by !== 'claude') h += '<div class="row">' + (left ? '<button class="grow ghost" id="btn-more">Nachschlag (' + Math.min(5, left) + ')</button>' : '') + '<button class="grow ghost" id="btn-refresh">Aktualisieren</button></div>' +
-    '<button class="block ghost small" id="btn-rebuild" style="margin-top:8px">Ausgabe neu zusammenstellen</button>';
+    '<button class="block ghost small" id="btn-rebuild" style="margin-top:8px">Andere Auswahl (ohne schon Gezeigtes)</button>';
   if (viewEd) h += '<button class="block ghost" id="btn-back">Zurück zu heute</button>';
   $('paper').innerHTML = h;
   if ($('btn-more')) $('btn-more').onclick = () => { addMore(ed, 5); renderToday(); };
   if ($('btn-refresh')) $('btn-refresh').onclick = () => refresh(false);
-  if ($('btn-rebuild')) $('btn-rebuild').onclick = () => { makeEdition(); renderToday(); toast('Neu zusammengestellt'); };
+  if ($('btn-rebuild')) $('btn-rebuild').onclick = () => {
+    const ne = makeEdition('other');
+    if (!ne) { toast('Mehr gibt es gerade nicht – später Aktualisieren'); return; }
+    renderToday(); window.scrollTo(0, 0); toast('Andere Auswahl: ' + ne.ids.length + ' Meldungen');
+  };
   if ($('btn-back')) $('btn-back').onclick = () => { viewEd = null; tab('today'); };
   document.querySelectorAll('#paper .art').forEach(el => {
     const it = itemById(el.dataset.id, ed); if (!it) return;
@@ -807,6 +827,12 @@ window.mbTests = function () {
 // ---------------------------------------------------------------------
 // Start
 // ---------------------------------------------------------------------
+(function purgePaid() {
+  const mp = {}; db.sources.forEach(x => { if (/mainpost\.de/.test(x.url)) mp[x.id] = 1; });
+  const n = db.items.length;
+  db.items = db.items.filter(i => mp[i.src] || !isPaywalled(i.t, i.l, []));
+  if (db.items.length !== n) saveAll();
+})();
 applyTheme();
 if (/[?&]debug=1/.test(location.search)) window.mbTests();
 renderToday();

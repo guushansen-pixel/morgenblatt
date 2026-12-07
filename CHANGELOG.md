@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2 (2026-12-07)
+
+- Aktualisieren stellt die Ausgabe neu zusammen: neue Meldungen kommen hinein,
+  wenn sie wichtiger sind, und tragen ein grünes „Neu“. Die Kopfzeile sagt ehrlich,
+  ob es etwas Neues gab („nichts Neues seit …“).
+- „Ausgabe neu zusammenstellen“ heißt jetzt „Andere Auswahl (ohne schon Gezeigtes)“:
+  alles, was heute schon in der Ausgabe stand, bleibt draußen, es kommen die nächstbesten.
+- Alte Podcast-Folgen (über 10 Tage) zählen nicht mehr als „neue Meldungen“.
+- Bezahlartikel, die 1.0 schon gespeichert hatte, werden beim Start entfernt.
+
 ## 1.1 (2026-12-07)
 
 - Bezahlartikel fallen raus: heise+, BTC-ECHO Plus+, Handelsblatt H_PLUS, FAZ /premium/

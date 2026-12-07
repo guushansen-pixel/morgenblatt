@@ -47,6 +47,8 @@ Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
 - Bewertung `scoreItem` ist rein und erklärt sich selbst (`why`, in der App
   als „weil: …“). Lernen `learn` verschiebt Thema/Quelle/Titelwörter, `decay`
   lässt alles 3 % pro Tag verblassen. `FLUFF` drückt Beiwerk nach unten.
+- `makeEdition(mode)`: fresh / refresh (Aktualisieren, Marke „Neu“ über `prevAt`) /
+  other (Andere Auswahl, heute Gezeigtes in `seen` bleibt draußen).
 - `buildEdition`: je Rubrik erst die beste Meldung, dann auffüllen bis
   `perTopic`, dann ein Überraschungs-Slot; der Rest ist „Nachschlag“.
 - Zurück-Geste: das Template ruft `webView.goBack()`, die App legt deshalb
