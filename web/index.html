@@ -57,8 +57,27 @@ h2.sec { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color
 .art p { margin: 0 0 6px; color: var(--txt); opacity: .9; }
 .art .meta { font-size: 12px; color: var(--muted); }
 .art .why { font-size: 11px; color: var(--muted); opacity: .8; margin-top: 2px; }
-.art .acts { display: flex; gap: 6px; margin-top: 8px; }
-.art .acts button { padding: 6px 12px; font-size: 14px; border-radius: 999px; }
+.art .acts { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.art .acts button { padding: 6px 11px; font-size: 14px; border-radius: 999px; }
+.art .acts .sp { flex: 1; }
+.art .acts button.fu { font-size: 13px; }
+.art .acts button.busy { opacity: .5; pointer-events: none; }
+.art figure { margin: 0 0 10px; border-radius: 12px; overflow: hidden; background: var(--chip); aspect-ratio: 16 / 9; }
+.art figure img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.art .sum { background: var(--chip); border-radius: 12px; padding: 10px 12px; margin: 8px 0 2px; font-size: 15px; line-height: 1.45; }
+.art .sum b { display: block; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 3px; }
+/* Auf einen Blick + Rubriken-Leiste (seit 2.0) */
+.glance { background: var(--card); border-radius: 16px; padding: 12px 14px 6px; box-shadow: var(--shadow); margin: 6px 0 4px; }
+.glance h4 { font: 700 11px/1 system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 2px 0 6px; }
+.glance a { display: flex; gap: 10px; padding: 7px 0; text-decoration: none; border-top: 1px solid var(--line); font-family: var(--serif); font-size: 15px; line-height: 1.3; }
+.glance a:first-of-type { border-top: none; }
+.glance a span { flex: 0 0 64px; font: 700 10px/1.7 system-ui, sans-serif; letter-spacing: .05em; text-transform: uppercase; color: var(--acc); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.secnav { display: flex; gap: 6px; overflow-x: auto; padding: 10px 0 2px; scrollbar-width: none; }
+.secnav::-webkit-scrollbar { display: none; }
+.secnav button { flex: 0 0 auto; padding: 5px 11px; font-size: 12px; border-radius: 999px; }
+.weekhint { display: flex; align-items: center; gap: 10px; background: var(--card); border-radius: 16px; padding: 12px 14px; box-shadow: var(--shadow); margin: 6px 0; }
+.wk li { margin: 4px 0; } .wk ul { padding-left: 18px; margin: 6px 0; }
+.wk .big { font-family: var(--serif); font-size: 22px; font-weight: 700; }
 .art .acts button.on-up { background: rgba(46,156,99,0.18); box-shadow: inset 0 0 0 1px var(--good); }
 .art .acts button.okb { font-weight: 700; font-size: 14px; letter-spacing: .02em; color: var(--muted); }
 .art .acts button.on-ok { background: rgba(120,130,150,0.16); box-shadow: inset 0 0 0 1px var(--muted); color: var(--txt); }
@@ -119,6 +138,8 @@ nav#tabs button.on { color: var(--acc); font-weight: 700; background: var(--chip
 </section>
 
 <section id="s-archive" class="screen">
+  <h2 class="sec">Deine Woche</h2>
+  <div class="card wk" id="week"></div>
   <h2 class="sec">Frühere Ausgaben</h2>
   <div id="archive"></div>
 </section>
@@ -215,8 +236,17 @@ const SEED_SOURCES = [
   ['huberman', 'Huberman Lab (Podcast)', 'https://feeds.megaphone.fm/hubermanlab', 'longevity'],
   ['fmf', 'FoundMyFitness (Rhonda Patrick)', 'https://podcast.foundmyfitness.com/rss.xml', 'longevity'],
   ['tstop', 'tagesschau', 'https://www.tagesschau.de/index~rss2.xml', 'welt'],
+  // Ueberraschungs-Pool (seit 2.0, am 2026-12-07 geprueft): Wissen, Welt, Weltraum
+  ['spektrum', 'Spektrum.de', 'https://www.spektrum.de/alias/rss/spektrum-de-rss-feed/996406', 'welt'],
+  ['scinexx', 'scinexx', 'https://www.scinexx.de/feed/', 'welt'],
+  ['quarks', 'Quarks', 'https://www.quarks.de/feed/', 'welt'],
+  ['tsausland', 'tagesschau Ausland', 'https://www.tagesschau.de/ausland/index~rss2.xml', 'welt'],
+  ['nasa', 'NASA', 'https://www.nasa.gov/feed/', 'welt'],
 ].map(([id, name, url, topic, need]) => ({ id, name, url, topic, need: need || null, on: true }));
-const DEFAULT_SETTINGS = { size: 12, perTopic: 3, theme: 'auto', maxAgeH: 36, podcastAgeD: 10 };
+const DEFAULT_SETTINGS = { size: 12, perTopic: 3, theme: 'auto', maxAgeH: 36, podcastAgeD: 10,
+  surprises: 3, morning: true, mHour: 7, mMin: 0 };       // seit 2.0
+const SEED_VER = 2;       // 2 = Ueberraschungs-Pool; neue Seed-Quellen kommen per Migration dazu
+const PER_SOURCE = 2;     // hoechstens 2 Meldungen einer Quelle je Rubrik (Vielfalt)
 
 const db = {
   topics: load(K.topics, null) || clone(SEED_TOPICS),
@@ -266,7 +296,7 @@ function hashId(s) { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h <<
 /** HTML-Entities wie &uuml; sind in XML verboten (z. B. wuerzburg.de): vorher in Zeichen umwandeln. */
 function fixEntities(xml) {
   const ta = document.createElement('textarea');
-  return String(xml).replace(/&(?!(?:amp|lt|gt|quot|apos|#d+|#x[0-9a-f]+);)([a-z][a-z0-9]*);/gi, (m, n) => {
+  return String(xml).replace(/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-f]+);)([a-z][a-z0-9]*);/gi, (m, n) => {
     ta.innerHTML = '&' + n + ';'; const c = ta.value;
     return c === '&' + n + ';' ? '&amp;' + n + ';' : c.replace(/&/g, '&amp;').replace(/</g, '&lt;');
   });
@@ -281,6 +311,24 @@ function isPaywalled(title, link, cats) {
   if (/^\s*(heise\+|t3n pro|F\+|SZ Plus)\s*[|:]/i.test(title || '')) return true;
   if (/\/(premium|plus|pro)\//i.test(String(link || '').replace(/^https?:\/\/[^/]+/, ''))) return true;
   return (cats || []).some(c => /^(plus\+?|h_plus|premium|paid|abo|bezahl)/i.test(String(c).trim()));
+}
+/** Vorschaubild einer Meldung (nur https, keine Zaehlpixel/GIFs): media:content/-thumbnail, Bild-Enclosure, erstes <img>. */
+function feedImage(n, rawHtml) {
+  const ok = u => !!u && /^https:\/\//.test(u) && !/\.(gif|svg)(\?|$)/i.test(u) && !/pixel|tracking|feedburner|doubleclick/i.test(u);
+  for (const tag of ['media:content', 'media:thumbnail']) {
+    for (const e of [].slice.call(n.getElementsByTagName(tag))) {
+      const u = e.getAttribute('url'), ty = e.getAttribute('type') || e.getAttribute('medium') || 'image';
+      if (/image/.test(ty) && ok(u) && e.getAttribute('width') !== '1') return u;
+    }
+  }
+  for (const e of [].slice.call(n.getElementsByTagName('enclosure'))) if (/image/.test(e.getAttribute('type') || '') && ok(e.getAttribute('url'))) return e.getAttribute('url');
+  const re = /<img[^>]+>/gi; let m;
+  while ((m = re.exec(String(rawHtml || '')))) {
+    if (/(width|height)=["']?1["'\s/>]/i.test(m[0])) continue;
+    const src = (m[0].match(/\ssrc=["']([^"']+)["']/i) || [])[1];
+    if (src && ok(src.replace(/&amp;/g, '&'))) return src.replace(/&amp;/g, '&');
+  }
+  return '';
 }
 function parseFeed(xml) {
   let doc = new DOMParser().parseFromString(xml, 'text/xml');
@@ -300,6 +348,7 @@ function parseFeed(xml) {
     const d = dEl ? Date.parse(dEl.textContent.trim()) : NaN;
     const cats = [].slice.call(n.getElementsByTagName('category')).concat([].slice.call(n.getElementsByTagName('media:category'))).map(c => c.textContent);
     return { pay: isPaywalled(tEl ? tEl.textContent : '', link, cats), t: stripHtml(tEl ? tEl.textContent : '').replace(/^heise\+\s*\|\s*/i, ''), s: twoSentences(sEl ? sEl.textContent : ''), l: link, d: isNaN(d) ? 0 : d,
+      img: feedImage(n, ['description', 'content:encoded', 'content', 'summary'].map(k => { const e = n.getElementsByTagName(k)[0]; return e ? e.textContent : ''; }).join(' ')),
       pod: !!n.getElementsByTagName('enclosure')[0] && /audio/.test((n.getElementsByTagName('enclosure')[0].getAttribute('type') || '')) };
   }).filter(x => x.t && /^https?:\/\//.test(x.l));
 }
@@ -370,18 +419,19 @@ function buildEdition(items, W, topics, opt) {
   const groups = clusterItems(fresh.sort((a, b) => (b.d || 0) - (a.d || 0)));
   const scored = groups.map(g => { const sc = scoreItem(g.best, W, topics, now, g.also.length); return { it: g.best, also: g.also, s: sc.s, why: sc.why }; })
     .filter(x => (W.topic[x.it.topic] || 0) > -2.5).sort((a, b) => b.s - a.s);
-  const pick = [], per = {};
-  const take = x => { pick.push(x); per[x.it.topic] = (per[x.it.topic] || 0) + 1; };
+  const pick = [], per = {}, perSrc = {};
+  const take = x => { pick.push(x); per[x.it.topic] = (per[x.it.topic] || 0) + 1; perSrc[x.it.topic + '|' + x.it.src] = (perSrc[x.it.topic + '|' + x.it.src] || 0) + 1; };
   const normal = topics.filter(t => !t.surprise && !t.off);
   // 1. Je Thema das Beste (Reihenfolge = Themenliste), wenn es ordentlich punktet
   normal.forEach(t => { const x = scored.find(x => x.it.topic === t.id && x.s > 0.5); if (x && pick.length < opt.size) take(x); });
   // 2. Auffuellen nach Punkten, hoechstens perTopic je Thema
-  scored.forEach(x => { if (pick.length >= opt.size || pick.indexOf(x) >= 0) return; const tp = topicById(x.it.topic, topics); if (!tp || tp.surprise || tp.off) return; if ((per[x.it.topic] || 0) < opt.perTopic) take(x); });
-  // 3. Ein Platz Ueberraschung (allgemeine Nachrichten), damit keine Blase entsteht
-  const sur = scored.find(x => { const tp = topicById(x.it.topic, topics); return tp && tp.surprise && !tp.off; });
-  if (sur) take(sur);
+  scored.forEach(x => { if (pick.length >= opt.size || pick.indexOf(x) >= 0) return; const tp = topicById(x.it.topic, topics); if (!tp || tp.surprise || tp.off) return; if ((per[x.it.topic] || 0) < opt.perTopic && (perSrc[x.it.topic + '|' + x.it.src] || 0) < PER_SOURCE) take(x); });
+  // 3. Ueberraschungen (Wissen, Welt, Weltraum) gegen die Blase: je aus einer anderen Quelle
+  const nSur = opt.surprises == null ? 1 : opt.surprises, surSrc = {};
+  let got = 0;
+  scored.forEach(x => { if (got >= nSur) return; const tp = topicById(x.it.topic, topics); if (tp && tp.surprise && !tp.off && !surSrc[x.it.src]) { take(x); surSrc[x.it.src] = 1; got++; } });
   const rest = scored.filter(x => pick.indexOf(x) < 0 && !(topicById(x.it.topic, topics) || {}).surprise).slice(0, 30);
-  const meta = {}; pick.concat(rest).forEach(x => { meta[x.it.id] = { why: x.why, also: x.also.map(a => a.src) }; });
+  const meta = {}; pick.concat(rest).forEach(x => { meta[x.it.id] = { why: x.why, also: x.also.map(a => a.src), s: Math.round(x.s * 100) / 100 }; });
   return { ids: pick.map(x => x.it.id), more: rest.map(x => x.it.id), meta };
 }
 
@@ -424,17 +474,19 @@ function profileText() {
 // Abruf: native Bruecke oder (Browser-Test) /proxy
 // ---------------------------------------------------------------------
 const bridge = window.MbAndroid || null;
-let fetchSeq = 0; const pending = {};
+let fetchSeq = 0, preHits = 0; const pending = {};
 window.mbFetched = function (id, status) {
   const p = pending[id]; if (!p) return; delete pending[id];
   if (status === 200) p.res(bridge.takeFetched(id)); else p.rej(new Error('HTTP ' + (status || 'Fehler')));
 };
-function getText(url) {
+function getText(url, usePre) {
+  if (bridge && usePre && bridge.prefetched) { const t = bridge.prefetched(url, 240); if (t) { preHits++; return Promise.resolve(t); } }
   if (bridge) return new Promise((res, rej) => { const id = ++fetchSeq; pending[id] = { res, rej }; bridge.fetchUrl(url, id); setTimeout(() => { if (pending[id]) { delete pending[id]; rej(new Error('Zeitüberschreitung')); } }, 30000); });
   if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return fetch('/proxy?url=' + encodeURIComponent(url)).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); });
   return Promise.reject(new Error('Kein Netzzugang (nur in der App)'));
 }
-async function fetchAll(onProgress) {
+async function fetchAll(onProgress, usePre) {
+  preHits = 0;
   const srcs = db.sources.filter(s => s.on && !(topicById(s.topic) || {}).off);
   let done = 0, ok = 0; const now = Date.now(), known = new Set(db.items.map(i => i.id)); let added = 0, paid = 0;
   const queue = srcs.slice();
@@ -442,7 +494,7 @@ async function fetchAll(onProgress) {
     while (queue.length) {
       const src = queue.shift();
       try {
-        const xml = await getText(src.url);
+        const xml = await getText(src.url, usePre);
         const list = parseFeed(xml);
         if (!list) throw new Error('kein Feed');
         let n = 0;
@@ -453,7 +505,7 @@ async function fetchAll(onProgress) {
           const id = hashId(x.l);
           if (known.has(id)) return;
           known.add(id); added++; n++;
-          db.items.push({ id, t: x.t, s: x.s, l: x.l, src: src.id, topic: src.topic, d: x.d || now, f: now, pod: x.pod || undefined });
+          db.items.push({ id, t: x.t, s: x.s, l: x.l, src: src.id, topic: src.topic, d: x.d || now, f: now, pod: x.pod || undefined, img: x.img || undefined });
         });
         db.health[src.id] = { ok: true, at: now, n: list.length };
         ok++;
@@ -466,12 +518,15 @@ async function fetchAll(onProgress) {
   const keep = new Set(); db.eds.slice(-14).forEach(e => e.ids.concat(e.more || []).forEach(id => keep.add(id)));
   db.items = db.items.filter(i => keep.has(i.id) || db.react[i.id] || now - (i.d || i.f) < 10 * D).slice(-2500);
   saveAll();
-  return { ok, total: srcs.length, added, paid };
+  if (usePre && bridge && bridge.clearPrefetch) bridge.clearPrefetch();
+  return { ok, total: srcs.length, added, paid, pre: preHits };
 }
 
 // ---------------------------------------------------------------------
 // Ausgabe des Tages
 // ---------------------------------------------------------------------
+/** Ueberraschungen: Einstellung (Standard 3) plus/minus das, was die Daumen dort gelernt haben (0..5). */
+function surpriseCount() { const sp = db.topics.find(t => t.surprise); return clamp((db.settings.surprises == null ? 3 : db.settings.surprises) + Math.round(sp ? db.w.topic[sp.id] || 0 : 0), 0, 5); }
 function shownMap(exceptDate) { const m = {}; db.eds.forEach(e => { if (e.date !== exceptDate) e.ids.forEach(id => { m[id] = 1; }); }); return m; }
 function mutedMap() { const m = {}; db.sources.forEach(s => { if (!s.on) m[s.id] = 1; }); return m; }
 function todayEd() { const t = ymd(Date.now()); return db.eds.filter(e => e.date === t && e.by !== 'claude').pop(); }
@@ -490,7 +545,7 @@ function makeEdition(mode) {
   let seen = prev ? (prev.seen || []).slice() : [];
   if (mode === 'other' && prev) prev.ids.forEach(id => { if (seen.indexOf(id) < 0) seen.push(id); });
   const shown = Object.assign(shownMap(t), Object.fromEntries(seen.map(id => [id, 1])));
-  const r = buildEdition(db.items, db.w, db.topics, { now: Date.now(), shown, react: db.react, muted: mutedMap(), size: db.settings.size, perTopic: db.settings.perTopic, maxAgeH: db.settings.maxAgeH, podcastAgeD: db.settings.podcastAgeD });
+  const r = buildEdition(db.items, db.w, db.topics, { now: Date.now(), shown, react: db.react, muted: mutedMap(), size: db.settings.size, perTopic: db.settings.perTopic, maxAgeH: db.settings.maxAgeH, podcastAgeD: db.settings.podcastAgeD, surprises: surpriseCount() });
   if (mode === 'other' && r.ids.length < 3) return null;
   db.eds = db.eds.filter(e => !(e.date === t && e.by !== 'claude'));
   const ed = { date: t, at: Date.now(), ids: r.ids, more: r.more, meta: r.meta, by: 'feeds', seen,
@@ -504,12 +559,13 @@ async function refresh(rebuild) {
   const st = $('status');
   st.innerHTML = 'Hole Nachrichten …<div class="bar"><i id="pbar"></i></div>';
   try {
-    const r = await fetchAll((d, n) => { const b = $('pbar'); if (b) b.style.width = Math.round(d / n * 100) + '%'; });
+    const usePre = !todayEd();
+    const r = await fetchAll((d, n) => { const b = $('pbar'); if (b) b.style.width = Math.round(d / n * 100) + '%'; }, usePre);
     const ed = makeEdition(todayEd() && !rebuild ? 'refresh' : 'fresh');
     const nNew = ed.prevAt ? ed.ids.filter(id => { const it = db.items.find(i => i.id === id); return it && it.f > ed.prevAt; }).length : 0;
     st.textContent = r.ok + ' von ' + r.total + ' Quellen erreicht · ' +
       (ed.prevAt && !r.added ? 'nichts Neues seit ' + new Date(ed.prevAt).toTimeString().slice(0, 5)
-        : r.added + (r.added === 1 ? ' neue Meldung' : ' neue Meldungen') + (ed.prevAt ? ', ' + (nNew ? (r.added === 1 ? 'in der Ausgabe (grün „Neu“)' : nNew + ' davon in der Ausgabe (grün „Neu“)') : 'keine wichtiger als die Ausgabe') : '')) + (r.paid ? ' · ' + r.paid + ' hinter Bezahlschranke weggelassen' : '') + (r.ok < r.total ? ' · Details unter Themen' : '');
+        : r.added + (r.added === 1 ? ' neue Meldung' : ' neue Meldungen') + (ed.prevAt ? ', ' + (nNew ? (r.added === 1 ? 'in der Ausgabe (grün „Neu“)' : nNew + ' davon in der Ausgabe (grün „Neu“)') : 'keine wichtiger als die Ausgabe') : '')) + (r.pre ? ' · ' + r.pre + ' schon morgens geholt' : '') + (r.paid ? ' · ' + r.paid + ' hinter Bezahlschranke weggelassen' : '') + (r.ok < r.total ? ' · Details unter Themen' : '');
   } catch (e) { st.textContent = 'Abruf fehlgeschlagen: ' + e.message; }
   busy = false; viewEd = null; renderToday();
 }
@@ -531,18 +587,21 @@ function fmtDay(d) { const x = new Date(d + 'T12:00:00'); return WD[x.getDay()] 
 function ago(t) { const h = (Date.now() - t) / H; return h < 1 ? 'vor ' + Math.max(1, Math.round(h * 60)) + ' min' : h < 24 ? 'vor ' + Math.round(h) + ' h' : (Math.round(h / 24) === 1 ? 'gestern' : 'vor ' + Math.round(h / 24) + ' Tagen'); }
 function itemById(id, ed) { return (ed && ed.claude || []).find(i => i.id === id) || db.items.find(i => i.id === id); }
 function srcName(it) { return it.srcName || (db.sources.find(s => s.id === it.src) || { name: it.src }).name; }
-function articleHtml(it, ed, lead) {
+function articleHtml(it, ed, lead, secLead) {
   const m = (ed.meta || {})[it.id] || {}, r = db.react[it.id];
   const also = (m.also || []).map(id => (db.sources.find(s => s.id === id) || { name: id }).name).filter((v, i, a) => a.indexOf(v) === i && v !== srcName(it));
   const tp = topicById(it.topic) || {};
-  return '<article class="art' + (lead ? ' lead' : '') + (r === -1 ? ' down' : '') + '" data-id="' + it.id + '">' +
+  return '<article class="art' + (lead ? ' lead' : '') + (r === -1 ? ' down' : '') + '" data-id="' + it.id + '" id="a-' + it.id + '">' +
+    (secLead && it.img ? '<figure><img src="' + esc(it.img) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()"></figure>' : '') +
     '<h3>' + (ed.prevAt && it.f > ed.prevAt ? '<span class="tag new">Neu</span>' : '') + (tp.surprise ? '<span class="tag">Überraschung</span>' : '') + (it.claude ? '<span class="tag claude">Claude</span>' : '') +
     (it.l ? '<a href="' + esc(it.l) + '" target="_blank" rel="noopener">' + esc(it.t) + '</a>' : esc(it.t)) + '</h3>' +
     (it.s && it.s !== it.t ? '<p>' + esc(it.s) + '</p>' : '') +
+    (it.sum ? '<div class="sum"><b>Kurzfassung (Gemini Nano)</b>' + esc(it.sum) + '</div>' : '') +
     '<div class="meta">' + esc(srcName(it)) + ' · ' + ago(it.d || it.f) + (it.pod ? ' · 🎧 Podcast' : '') + (also.length ? ' · auch bei ' + esc(also.slice(0, 3).join(', ')) : '') + '</div>' +
     (m.why && m.why.length ? '<div class="why">weil: ' + esc(m.why.join(' · ')) + '</div>' : '') +
     '<div class="acts"><button data-r="1" class="' + (r === 1 ? 'on-up' : '') + '" title="mehr davon">👍</button><button data-r="ok" class="okb' + (r === 'ok' ? ' on-ok' : '') + '" title="passt so – weder mehr noch weniger">ok</button><button data-r="-1" class="' + (r === -1 ? 'on-down' : '') + '" title="nicht mehr">👎</button>' +
-    '<button data-more="1" title="mehr">⋯</button></div></article>';
+    '<span class="sp"></span>' + (it.l && !it.sum && Nano.ready() ? '<button data-sum="1" class="fu" title="Kurzfassung auf dem Gerät">✨ Kurz</button>' : '') +
+    '<button data-fu="1" class="fu" title="In Fundus merken">🔖</button><button data-more="1" title="mehr">⋯</button></div></article>';
 }
 function renderToday() {
   const ed = viewEd || todayEd() || db.eds.filter(e => e.date === ymd(Date.now())).pop();
@@ -557,9 +616,19 @@ function renderToday() {
   let h = '', lastTopic = null, n = 0;
   const order = db.topics.map(t => t.id);
   items.sort((a, b) => (order.indexOf(a.topic) + 99) % 99 - (order.indexOf(b.topic) + 99) % 99);
+  const secName = it => { const tp = topicById(it.topic) || { name: it.topic }; return tp.surprise ? 'Zum Schluss' : tp.name; };
+  // Sonntags: Hinweis auf den Wochenrueckblick
+  if (!viewEd && new Date().getDay() === 0) h += '<div class="weekhint"><span class="grow"><b>Dein Wochenrückblick</b><div class="muted small">Was dir diese Woche gefallen hat</div></span><button class="small" id="btn-week">Ansehen</button></div>';
+  // Auf einen Blick: die fuenf wichtigsten nach Punkten (ohne Ueberraschungen)
+  const meta = ed.meta || {};
+  const glance = items.filter(it => !(topicById(it.topic) || {}).surprise).slice().sort((a, b) => ((meta[b.id] || {}).s || 0) - ((meta[a.id] || {}).s || 0)).slice(0, 5);
+  if (items.length >= 6 && glance.length) h += '<div class="glance"><h4>Auf einen Blick</h4>' + glance.map(it => '<a href="#a-' + it.id + '" data-jump="a-' + it.id + '"><span>' + esc(secName(it)) + '</span><b class="grow" style="font-weight:600">' + esc(it.t) + '</b></a>').join('') + '</div>';
+  const secs = []; items.forEach(it => { if (secs.indexOf(it.topic) < 0) secs.push(it.topic); });
+  if (secs.length > 2) h += '<div class="secnav">' + secs.map(id => '<button data-jump="s-' + id + '">' + esc(secName({ topic: id })) + '</button>').join('') + '</div>';
   items.forEach(it => {
-    if (it.topic !== lastTopic) { const tp = topicById(it.topic) || { name: it.topic }; h += '<h2 class="ressort">' + esc(tp.surprise ? 'Zum Schluss' : tp.name) + '</h2>'; lastTopic = it.topic; }
-    h += articleHtml(it, ed, n++ === 0);
+    const first = it.topic !== lastTopic;
+    if (first) { h += '<h2 class="ressort" id="s-' + it.topic + '">' + esc(secName(it)) + '</h2>'; lastTopic = it.topic; }
+    h += articleHtml(it, ed, n++ === 0, first);
   });
   const left = (ed.more || []).filter(id => ed.ids.indexOf(id) < 0).length;
   h += '<div class="end"><b>Das war\'s für heute.</b><div class="muted small" style="margin-top:4px">' + items.length + ' Meldungen' + (viewEd ? '' : ' · gerade eben gelesen statt endlos gescrollt') + '</div></div>';
@@ -575,8 +644,12 @@ function renderToday() {
     renderToday(); window.scrollTo(0, 0); toast('Andere Auswahl: ' + ne.ids.length + ' Meldungen');
   };
   if ($('btn-back')) $('btn-back').onclick = () => { viewEd = null; tab('today'); };
+  if ($('btn-week')) $('btn-week').onclick = () => tab('archive');
+  document.querySelectorAll('#paper [data-jump]').forEach(b => b.onclick = e => { e.preventDefault(); const t = $(b.dataset.jump); if (t) window.scrollTo({ top: t.getBoundingClientRect().top + window.scrollY - 12, behavior: 'smooth' }); });
   document.querySelectorAll('#paper .art').forEach(el => {
     const it = itemById(el.dataset.id, ed); if (!it) return;
+    const fu = el.querySelector('[data-fu]'); if (fu) fu.onclick = () => toFundus(it);
+    const sm = el.querySelector('[data-sum]'); if (sm) sm.onclick = () => summarize(it, sm);
     el.querySelectorAll('[data-r]').forEach(b => b.onclick = () => react(it, b.dataset.r === 'ok' ? 'ok' : +b.dataset.r, ed));
     el.querySelector('[data-more]').onclick = () => itemMenu(it, ed);
   });
@@ -594,13 +667,66 @@ function itemMenu(it, ed) {
   const src = db.sources.find(s => s.id === it.src);
   openModal('<h3>' + esc(it.t) + '</h3>' +
     (it.l ? '<button class="block primary" id="mm-open">Artikel öffnen</button>' : '') +
-    '<button class="block ghost" id="mm-fundus">In Fundus merken / teilen</button>' +
+    '<button class="block ghost" id="mm-fundus">In Fundus merken</button>' +
+    '<button class="block ghost" id="mm-share">Teilen …</button>' +
     (src ? '<button class="block ghost" id="mm-mute">Quelle „' + esc(src.name) + '“ stumm schalten</button>' : '') +
     '<button class="block ghost" id="mm-x">Schließen</button>');
   if ($('mm-open')) $('mm-open').onclick = () => { closeModal(); openLink(it.l); };
-  $('mm-fundus').onclick = () => { closeModal(); shareText(it.t + (it.s ? '\n\n' + it.s : '') + (it.l ? '\n\n' + it.l : '')); };
+  $('mm-fundus').onclick = () => { closeModal(); toFundus(it); };
+  $('mm-share').onclick = () => { closeModal(); shareText(itemText(it)); };
   if ($('mm-mute')) $('mm-mute').onclick = () => { src.on = false; saveAll(); closeModal(); toast(src.name + ' ist stumm (unter Themen wieder an)'); };
   $('mm-x').onclick = closeModal;
+}
+function itemText(it) { return it.t + ((it.sum || it.s) ? '\n\n' + (it.sum || it.s) : '') + (it.l ? '\n\n' + it.l : ''); }
+/** Direkt als Karte in Fundus (dessen Teilen-Ziel); ohne Fundus das normale Teilen-Menue. */
+function toFundus(it) {
+  if (bridge && bridge.shareToFundus) { bridge.shareToFundus(itemText(it)); return; }
+  shareText(itemText(it));
+}
+
+// ---------------------------------------------------------------------
+// Kurzfassung mit Gemini Nano (auf dem Geraet, seit 2.0)
+// ---------------------------------------------------------------------
+const Nano = {
+  seq: 0, wait: {}, last: '',
+  status() { try { return bridge && bridge.aiStatus ? bridge.aiStatus() : 'nur in der App'; } catch (e) { return 'nicht verfuegbar'; } },
+  ready() { return Nano.status() === 'bereit'; },
+  prompt(text) {
+    return new Promise((res, rej) => {
+      const id = ++Nano.seq; Nano.wait[id] = { res, rej };
+      bridge.aiPrompt(id, text);
+      setTimeout(() => { if (Nano.wait[id]) { delete Nano.wait[id]; rej(new Error('Zeitüberschreitung')); } }, 90000);
+    });
+  },
+};
+window.mbAi = function (id, ok, text) { const w = Nano.wait[id]; if (!w) return; delete Nano.wait[id]; ok ? w.res(text) : w.rej(new Error(text)); };
+window.mbAiStatus = function (st) {
+  if (st === Nano.last) return; Nano.last = st;
+  if ($('s-today').classList.contains('active')) { const y = window.scrollY; renderToday(); window.scrollTo(0, y); }
+  if ($('s-topics').classList.contains('active')) renderTopics();
+};
+/** Haupttext einer Artikelseite (rein bis auf DOMParser): Absaetze aus article/main, ohne Navigation und Kaesten. */
+function articleText(html) {
+  const doc = new DOMParser().parseFromString(String(html || ''), 'text/html');
+  doc.querySelectorAll('script,style,noscript,nav,header,footer,aside,form,figure,iframe,button,[class*="teaser"],[class*="related"],[class*="comment"]').forEach(e => e.remove());
+  const grab = root => [].slice.call(root.querySelectorAll('p')).map(p => p.textContent.replace(/\s+/g, ' ').trim()).filter(t => t.length > 60);
+  const root = doc.querySelector('article') || doc.querySelector('main') || doc.body;
+  let ps = root ? grab(root) : [];
+  if (ps.join(' ').length < 400 && doc.body && root !== doc.body) ps = grab(doc.body);
+  return ps.join('\n').slice(0, 6000);
+}
+async function summarize(it, btn) {
+  if (btn) { btn.classList.add('busy'); btn.textContent = '✨ lese …'; }
+  try {
+    const txt = articleText(await getText(it.l));
+    if (txt.length < 400) throw new Error('Kein frei lesbarer Text (Bezahlschranke?)');
+    if (btn) btn.textContent = '✨ fasse …';
+    const out = String(await Nano.prompt('Fasse den folgenden Nachrichtenartikel in genau drei kurzen Sätzen auf Deutsch zusammen. Nur was im Text steht, keine Einleitung, keine Aufzählungszeichen.\n\nTitel: ' + it.t + '\n\nArtikel:\n' + txt.slice(0, 4000))).trim();
+    if (!out) throw new Error('Keine Antwort');
+    it.sum = out.replace(/^\s*[-*•]\s*/gm, '').replace(/\n+/g, ' ');
+    saveAll();
+  } catch (e) { toast(String(e.message || e)); }
+  const y = window.scrollY; renderToday(); window.scrollTo(0, y);
 }
 function openLink(u) { const a = document.createElement('a'); a.href = u; a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); }
 function shareText(t) {
@@ -649,12 +775,34 @@ function renderTopics() {
   const s = db.settings;
   $('settings').innerHTML = '<div class="row"><span class="grow">Meldungen pro Ausgabe</span><select id="st-size" style="width:90px">' + [8, 10, 12, 15, 20].map(v => '<option' + (v === s.size ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></div>' +
     '<div class="row" style="margin-top:8px"><span class="grow">Höchstens je Thema</span><select id="st-per" style="width:90px">' + [2, 3, 4, 5].map(v => '<option' + (v === s.perTopic ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></div>' +
+    '<div class="row" style="margin-top:8px"><span class="grow">Überraschungen<div class="muted small">passt sich an deine Daumen an, gerade ' + surpriseCount() + '</div></span><select id="st-sur" style="width:90px">' + [0, 1, 2, 3, 4, 5].map(v => '<option' + (v === s.surprises ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></div>' +
+    '<div class="row" style="margin-top:12px"><span class="grow">Morgenausgabe mit Benachrichtigung<div class="muted small">holt die Feeds vorab, Zeitung ist beim Öffnen fertig</div></span><input type="checkbox" id="st-morn" style="width:auto"' + (s.morning ? ' checked' : '') + '></div>' +
+    '<div class="row" style="margin-top:6px"><span class="grow">Uhrzeit</span><input type="time" id="st-mtime" style="width:120px" value="' + String(s.mHour).padStart(2, '0') + ':' + String(s.mMin).padStart(2, '0') + '"></div>' +
+    '<div class="row" style="margin-top:12px"><span class="grow">Kurzfassungen (Gemini Nano, auf dem Gerät)<div class="muted small" id="st-nano-st">' + esc(nanoLabel()) + '</div></span>' + (Nano.status() === 'herunterladbar' ? '<button class="small" id="st-nano-dl">Modell laden</button>' : '') + '</div>' +
     '<div class="row" style="margin-top:8px"><span class="grow">Aussehen</span><select id="st-theme" style="width:130px">' + [['auto', 'wie System'], ['light', 'Papier'], ['dark', 'Nacht']].map(([v, l]) => '<option value="' + v + '"' + (v === s.theme ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></div>' +
     '<button class="block ghost small" id="st-reset" style="margin-top:14px">Gelerntes zurücksetzen</button>';
   $('st-size').onchange = e => { s.size = +e.target.value; saveAll(); };
   $('st-per').onchange = e => { s.perTopic = +e.target.value; saveAll(); };
   $('st-theme').onchange = e => { s.theme = e.target.value; saveAll(); applyTheme(); };
+  $('st-sur').onchange = e => { s.surprises = +e.target.value; saveAll(); renderTopics(); };
+  $('st-morn').onchange = e => { s.morning = e.target.checked; saveAll(); syncMorning(s.morning); };
+  $('st-mtime').onchange = e => { const m = /^(\d{1,2}):(\d{2})/.exec(e.target.value); if (!m) return; s.mHour = +m[1]; s.mMin = +m[2]; saveAll(); syncMorning(); };
+  if ($('st-nano-dl')) $('st-nano-dl').onclick = () => { bridge.aiDownload(); toast('Gemini Nano wird geladen (über Android, kann dauern)'); };
   $('st-reset').onclick = () => { if (confirm('Alles Gelernte (Daumen, Stichworte, Quellen-Vorlieben) vergessen?')) { db.w = { topic: {}, source: {}, word: {}, decayed: Date.now() }; db.react = {}; saveAll(); renderTopics(); } };
+}
+function nanoLabel() {
+  const st = Nano.status();
+  return st === 'bereit' ? 'bereit: unter jeder Meldung „✨ Kurz“' : st === 'herunterladbar' ? 'Modell noch nicht geladen' : st === 'laedt' ? 'wird geladen …' : st === 'pruefe' ? 'prüfe …' : st === 'nur in der App' ? 'nur in der App' : 'auf diesem Gerät nicht verfügbar';
+}
+/** Morgenausgabe an Android melden: an/aus, Uhrzeit, Feed-Adressen (wichtigste Rubriken zuerst). ask = Benachrichtigung erlauben lassen. */
+function syncMorning(ask) {
+  if (!bridge || !bridge.setMorning) return;
+  const order = db.topics.filter(t => !t.off).map(t => t.id);
+  const urls = db.sources.filter(x => x.on && order.indexOf(x.topic) >= 0)
+    .sort((a, b) => order.indexOf(a.topic) - order.indexOf(b.topic) || (db.w.source[b.id] || 0) - (db.w.source[a.id] || 0)).map(x => x.url);
+  const s = db.settings;
+  bridge.setMorning(!!s.morning, s.mHour, s.mMin, JSON.stringify(urls));
+  if (ask && s.morning && bridge.askNotify) bridge.askNotify();
 }
 function topicDialog(t) {
   const isNew = !t;
@@ -694,7 +842,37 @@ $('btn-add-topic').onclick = () => topicDialog(null);
 // ---------------------------------------------------------------------
 // Archiv und Claude
 // ---------------------------------------------------------------------
+/** Wochenrueckblick (rein bis auf db): letzte 7 Tage aus Ausgaben und Daumen. */
+function weekData(now) {
+  const from = ymd(now - 6 * D);
+  const eds = db.eds.filter(e => e.date >= from);
+  const ids = []; eds.forEach(e => e.ids.forEach(id => { if (ids.indexOf(id) < 0) ids.push(id); }));
+  const its = ids.map(id => { for (const e of eds) { const it = itemById(id, e); if (it) return it; } return null; }).filter(Boolean);
+  const up = its.filter(it => db.react[it.id] === 1), ok = its.filter(it => db.react[it.id] === 'ok'), down = its.filter(it => db.react[it.id] === -1);
+  const byTopic = {}; up.forEach(it => { byTopic[it.topic] = (byTopic[it.topic] || 0) + 1; });
+  const days = {}; eds.forEach(e => { days[e.date] = 1; });
+  return { days: Object.keys(days).length, shown: its.length, up, ok, down, topics: Object.entries(byTopic).sort((a, b) => b[1] - a[1]) };
+}
+function weekText(w) {
+  const tn = id => (topicById(id) || { name: id }).name;
+  return ['Mein Morgenblatt diese Woche (' + w.days + ' Tage, ' + w.shown + ' Meldungen, ' + w.up.length + ' 👍, ' + w.ok.length + ' ok, ' + w.down.length + ' 👎).',
+    w.topics.length ? 'Am meisten gemocht: ' + w.topics.slice(0, 4).map(([k, n]) => tn(k) + ' (' + n + ')').join(', ') : '',
+    w.up.length ? '\nGefallen hat mir:\n' + w.up.slice(-10).reverse().map(it => '- ' + it.t + (it.l ? ' ' + it.l : '')).join('\n') : ''].filter(Boolean).join('\n');
+}
+function renderWeek() {
+  const w = weekData(Date.now());
+  const tn = id => (topicById(id) || { name: id }).name;
+  if (!w.shown) { $('week').innerHTML = '<div class="muted small">Noch keine Ausgaben in den letzten 7 Tagen.</div>'; return; }
+  const lw = Object.entries(db.w.word).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k]) => k);
+  $('week').innerHTML = '<div class="row"><div class="grow"><div class="big">' + w.up.length + ' 👍 · ' + w.ok.length + ' ok · ' + w.down.length + ' 👎</div><div class="muted small">' + w.days + (w.days === 1 ? ' Tag' : ' Tage') + ' gelesen · ' + w.shown + ' Meldungen</div></div></div>' +
+    (w.topics.length ? '<div class="small" style="margin-top:10px"><b>Am meisten gemocht:</b> ' + esc(w.topics.slice(0, 4).map(([k, n]) => tn(k) + ' (' + n + ')').join(', ')) + '</div>' : '') +
+    (w.up.length ? '<div class="small" style="margin-top:10px"><b>Gefallen hat dir</b></div><ul class="small">' + w.up.slice(-5).reverse().map(it => '<li>' + (it.l ? '<a href="' + esc(it.l) + '" target="_blank" rel="noopener">' + esc(it.t) + '</a>' : esc(it.t)) + '</li>').join('') + '</ul>' : '<div class="muted small" style="margin-top:8px">Noch keine 👍 diese Woche.</div>') +
+    (lw.length ? '<div class="small" style="margin-top:6px"><b>Gelernt:</b> ' + esc(lw.join(', ')) + '</div>' : '') +
+    '<button class="block ghost small" id="wk-share" style="margin-top:12px">Als Text teilen (z. B. an Claude)</button>';
+  $('wk-share').onclick = () => shareText(weekText(w));
+}
 function renderArchive() {
+  renderWeek();
   const eds = db.eds.slice().reverse();
   $('archive').innerHTML = eds.length ? '<div class="card">' + eds.map((e, i) => '<div class="row" style="padding:8px 0;border-top:' + (i ? '1px solid var(--line)' : 'none') + '"><span class="grow">' + fmtDay(e.date) +
     '<div class="muted small">' + (e.by === 'claude' ? 'von Claude · ' : '') + e.ids.length + ' Meldungen</div></span><button class="small" data-ed="' + i + '">Lesen</button></div>').join('') + '</div>'
@@ -795,11 +973,11 @@ window.mbTests = function () {
   many.push({ id: 's1', t: 'Bundestag beschliesst Haushalt', s: '', src: 'z', topic: 'welt', d: now - 2 * H });
   many.push({ id: 'old', t: 'Alte Meldung von vorgestern hier', s: '', src: 'x', topic: 'ki', d: now - 50 * H });
   const ed = buildEdition(many, { topic: {}, source: {}, word: {} }, SEED_TOPICS, { now, size: 12, perTopic: 3, maxAgeH: 36, podcastAgeD: 10 });
-  t('Ausgabe: hoechstens 3 je Thema', ed.ids.filter(id => id[0] === 'k').length, 3);
+  t('Ausgabe: hoechstens 3 je Thema (eine Quelle: 2)', ed.ids.filter(id => id[0] === 'k').length, 2);
   t('Ausgabe: Wuerzburg dabei', ed.ids.indexOf('w1') >= 0, true);
   t('Ausgabe: Ueberraschung dabei', ed.ids.indexOf('s1') >= 0, true);
   t('Ausgabe: zu alt fehlt', ed.ids.indexOf('old') < 0 && ed.more.indexOf('old') < 0, true);
-  t('Ausgabe: Rest als Nachschlag', ed.more.length, 5);
+  t('Ausgabe: Rest als Nachschlag', ed.more.length, 6);
   const ed2 = buildEdition(many, { topic: {}, source: {}, word: {} }, SEED_TOPICS, { now, size: 12, perTopic: 3, maxAgeH: 36, podcastAgeD: 10, shown: { k0: 1 }, react: { k1: -1 } });
   t('Ausgabe: gezeigt und 👎 kommen nicht wieder', ed2.ids.indexOf('k0') < 0 && ed2.ids.indexOf('k1') < 0, true);
   // Claude
@@ -818,6 +996,22 @@ window.mbTests = function () {
   t('Paywall: frei bleibt frei', isPaywalled('DAX schwach', 'https://www.tagesschau.de/wirtschaft/x', ['Wirtschaft']), false);
   t('Paywall: heise+-Praefix weg', parseFeed('<rss><channel><item><title>heise+ | Agenten</title><link>https://heise.de/1</link></item></channel></rss>')[0].t, 'Agenten');
   t('XML mit HTML-Entity (&uuml;)', (parseFeed('<rss><channel><item><title>W&uuml;rzburg</title><link>https://w.de/1</link></item></channel></rss>') || [{}])[0].t, 'Würzburg');
+  // 2.0
+  const im = x => parseFeed('<rss xmlns:media="http://search.yahoo.com/mrss/"><channel><item><title>A</title><link>https://a.de/1</link>' + x + '</item></channel></rss>')[0].img;
+  t('Bild: media:content', im('<media:content url="https://i.de/a.jpg" medium="image"/>'), 'https://i.de/a.jpg');
+  t('Bild: Enclosure', im('<enclosure url="https://i.de/b.jpg" type="image/jpeg"/>'), 'https://i.de/b.jpg');
+  t('Bild: img in Beschreibung', im('<description><![CDATA[<p><img src="https://i.de/c.jpg?w=1&amp;h=2"> Text</p>]]></description>'), 'https://i.de/c.jpg?w=1&h=2');
+  t('Bild: Zaehlpixel nicht', im('<description><![CDATA[<img src="https://i.de/p.jpg" width="1" height="1">]]></description>'), '');
+  t('Bild: Audio-Enclosure kein Bild', im('<enclosure url="https://i.de/x.mp3" type="audio/mpeg"/>'), '');
+  const sur = [];
+  for (let i = 0; i < 6; i++) sur.push({ id: 'u' + i, t: 'Wissen Meldung ' + i + ' Forschung' + i + ' Ergebnis' + i, s: '', src: i < 3 ? 'q1' : 'q' + i, topic: 'welt', d: now - i * H });
+  const eds3 = buildEdition(many.concat(sur), { topic: {}, source: {}, word: {} }, SEED_TOPICS, { now, size: 12, perTopic: 3, maxAgeH: 36, podcastAgeD: 10, surprises: 3 });
+  const surIds = eds3.ids.filter(id => id[0] === 'u' || id === 's1');
+  t('Ueberraschungen: drei Stueck', surIds.length, 3);
+  t('Ueberraschungen: drei verschiedene Quellen', new Set(surIds.map(id => (many.concat(sur).find(x => x.id === id) || {}).src)).size, 3);
+  t('Vielfalt: hoechstens 2 je Quelle und Rubrik', ed.ids.filter(id => id[0] === 'k').length, 2);
+  t('Artikeltext: Absaetze aus article', articleText('<html><body><nav><p>' + 'Navigation '.repeat(10) + '</p></nav><article><p>' + 'Erster echter Absatz mit Inhalt. '.repeat(3) + '</p><p>kurz</p></article></body></html>').indexOf('Erster echter') === 0, true);
+  t('Artikeltext: Navigation weg', articleText('<nav><p>' + 'Menue Punkt '.repeat(10) + '</p></nav>'), '');
   t('Kurzfassung: The-post-Zeile weg', twoSentences('Satz eins. The post X appeared first on Y.'), 'Satz eins.');
   const fails = r.filter(x => x.indexOf('FAIL') === 0).length;
   console.log(r.join('\n') + '\n' + (r.length - fails) + '/' + r.length + ' OK');
@@ -833,7 +1027,15 @@ window.mbTests = function () {
   db.items = db.items.filter(i => mp[i.src] || !isPaywalled(i.t, i.l, []));
   if (db.items.length !== n) saveAll();
 })();
+(function migrate() {
+  if ((db.settings.seedVer || 1) >= SEED_VER) return;
+  SEED_SOURCES.forEach(x => { if (!db.sources.some(y => y.id === x.id)) db.sources.push(clone(x)); });
+  db.settings.seedVer = SEED_VER; saveAll();
+})();
 applyTheme();
+// Morgenausgabe: Android kennt Uhrzeit und Feeds; beim ersten Start von 2.0 einmal um Erlaubnis fuer die Benachrichtigung bitten
+syncMorning(!db.settings.askedNotify);
+if (!db.settings.askedNotify && bridge && bridge.setMorning) { db.settings.askedNotify = true; saveAll(); }
 if (/[?&]debug=1/.test(location.search)) window.mbTests();
 renderToday();
 // Morgens automatisch: noch keine Ausgabe von heute -> holen (ab 4 Uhr)

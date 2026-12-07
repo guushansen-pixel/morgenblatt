@@ -1,13 +1,18 @@
 package __PACKAGE__;
 
+import android.Manifest;
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.os.Build;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
+
+import org.json.JSONArray;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -20,77 +25,106 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Native Bruecke "MbAndroid" (Morgenblatt 1.0).
+ * Native Bruecke "MbAndroid" (Morgenblatt).
  *
- * fetchUrl(url, id): laedt genau einen RSS/Atom-Feed (nur https, hoechstens
- *   5 MB, Weiterleitungen nur auf https) auf einem eigenen Thread. Meldung per
+ * fetchUrl(url, id): laedt genau eine Adresse (nur https, hoechstens 5 MB,
+ *   Weiterleitungen nur auf https) auf einem eigenen Thread. Meldung per
  *   window.mbFetched(id, status), den Text holt die Web-App mit takeFetched(id).
- *   Der WebView selbst darf wegen CORS fremde Feeds nicht lesen, deshalb nativ.
- *   Das ist der einzige Netzzugriff der App: nur an die Feed-Adressen, die in
- *   der App stehen, nie an einen eigenen Server.
+ *   Der WebView darf fremde Feeds wegen CORS nicht lesen, deshalb nativ.
+ *   Das ist der einzige Netzzugriff der App: an die Feed-Adressen, die in der
+ *   App stehen, und (seit 2.0, nur auf Tipp) an den Artikel fuer die Kurzfassung.
  *   Zeichensatz: Content-Type-Header, sonst encoding im XML-Prolog, sonst UTF-8.
- * shareText(t): Android-Teilen-Menue (z. B. an Fundus oder den Claude-Chat).
- * copyText(t): Zwischenablage (im WebView sonst gesperrt).
+ * shareText(t) / shareToFundus(t): Teilen-Menue bzw. direkt an Fundus (seit 2.0).
+ * copyText(t): Zwischenablage.
+ * setLightBars(light): Statusleisten-Symbole passend zum Papier (seit 1.1).
+ * setMorning(on, h, m, urlsJson) / prefetched(url) / clearPrefetch():
+ *   Morgenausgabe (seit 2.0, siehe MbMorning.java).
+ * aiStatus() / aiDownload() / aiPrompt(id, text): Gemini Nano auf dem Geraet
+ *   (seit 2.0, siehe MbAi.java).
  */
 public class MbBridge {
-    private static final int MAX_BYTES = 5 * 1024 * 1024;
+    static final int MAX_BYTES = 5 * 1024 * 1024;
     private static final Pattern CS_HEADER = Pattern.compile("charset=\\s*\"?([\\w.:-]+)", Pattern.CASE_INSENSITIVE);
     private static final Pattern CS_XML = Pattern.compile("<\\?xml[^>]*encoding=[\"']([\\w.:-]+)[\"']", Pattern.CASE_INSENSITIVE);
+    private static final String FUNDUS = "com.daniel.fundus";
 
     private final Activity activity;
     private final WebView webView;
     private final HashMap<Integer, String> fetched = new HashMap<>();
+    private final MbAi ai;
 
-    MbBridge(Activity a, WebView w) { activity = a; webView = w; }
+    MbBridge(Activity a, WebView w) {
+        activity = a; webView = w;
+        ai = new MbAi(a, w);
+        // Alarme gehen bei App-Updates verloren: bei jedem Start neu planen.
+        MbMorning.reschedule(a);
+    }
+
+    // ---- Abruf ------------------------------------------------------------
+
+    /** Laedt eine https-Adresse und liefert den Text (Zeichensatz dekodiert). Wirft bei Fehler/Status != 200. */
+    static String download(String url, int connectMs, int readMs) throws IOException {
+        String u = url;
+        HttpURLConnection c = null;
+        int status = 0;
+        for (int hop = 0; hop < 6; hop++) {
+            if (u == null || !u.startsWith("https://")) throw new IOException("nur https");
+            c = (HttpURLConnection) new URL(u).openConnection();
+            c.setConnectTimeout(connectMs);
+            c.setReadTimeout(readMs);
+            c.setInstanceFollowRedirects(false);
+            c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android " + Build.VERSION.RELEASE + ") AppleWebKit/537.36 (KHTML, like Gecko) Mobile Safari/537.36 Morgenblatt/2.0");
+            c.setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.9, text/html;q=0.8, */*;q=0.5");
+            c.setRequestProperty("Accept-Language", "de-DE,de;q=0.9,en;q=0.7");
+            status = c.getResponseCode();
+            if (status >= 300 && status < 400 && c.getHeaderField("Location") != null) {
+                u = new URL(new URL(u), c.getHeaderField("Location")).toString();
+                c.disconnect();
+                continue;
+            }
+            break;
+        }
+        try {
+            if (status != 200) throw new HttpStatus(status);
+            byte[] data;
+            try (InputStream in = c.getInputStream()) {
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                byte[] buf = new byte[16384];
+                int n, total = 0;
+                while ((n = in.read(buf)) > 0) {
+                    total += n;
+                    if (total > MAX_BYTES) throw new IOException("zu gross");
+                    out.write(buf, 0, n);
+                }
+                data = out.toByteArray();
+            }
+            String text = new String(data, charsetFor(c.getContentType(), data));
+            if (text.length() > 0 && text.charAt(0) == '\uFEFF') text = text.substring(1);
+            return text;
+        } finally {
+            c.disconnect();
+        }
+    }
+
+    static class HttpStatus extends IOException {
+        final int status;
+        HttpStatus(int s) { super("HTTP " + s); status = s; }
+    }
 
     @JavascriptInterface
     public void fetchUrl(final String url, final int id) {
         new Thread(() -> {
-            int status = 0;
+            int status;
             try {
-                String u = url;
-                HttpURLConnection c = null;
-                for (int hop = 0; hop < 6; hop++) {
-                    if (u == null || !u.startsWith("https://")) throw new IOException("nur https");
-                    c = (HttpURLConnection) new URL(u).openConnection();
-                    c.setConnectTimeout(12000);
-                    c.setReadTimeout(15000);
-                    c.setInstanceFollowRedirects(false);
-                    c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android " + Build.VERSION.RELEASE + ") AppleWebKit/537.36 (KHTML, like Gecko) Mobile Safari/537.36 Morgenblatt/1.0");
-                    c.setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.9, */*;q=0.5");
-                    c.setRequestProperty("Accept-Language", "de-DE,de;q=0.9,en;q=0.7");
-                    status = c.getResponseCode();
-                    if (status >= 300 && status < 400 && c.getHeaderField("Location") != null) {
-                        u = new URL(new URL(u), c.getHeaderField("Location")).toString();
-                        c.disconnect();
-                        continue;
-                    }
-                    break;
-                }
-                if (status == 200) {
-                    byte[] data;
-                    try (InputStream in = c.getInputStream()) {
-                        ByteArrayOutputStream out = new ByteArrayOutputStream();
-                        byte[] buf = new byte[16384];
-                        int n, total = 0;
-                        while ((n = in.read(buf)) > 0) {
-                            total += n;
-                            if (total > MAX_BYTES) throw new IOException("zu gross");
-                            out.write(buf, 0, n);
-                        }
-                        data = out.toByteArray();
-                    }
-                    String text = new String(data, charsetFor(c.getContentType(), data));
-                    if (text.length() > 0 && text.charAt(0) == '\uFEFF') text = text.substring(1);
-                    synchronized (fetched) { fetched.put(id, text); }
-                }
-                c.disconnect();
+                String text = download(url, 12000, 15000);
+                synchronized (fetched) { fetched.put(id, text); }
+                status = 200;
+            } catch (HttpStatus e) {
+                status = e.status;
             } catch (Exception e) {
-                if (status == 200) status = 0;
-                if (status == 0) status = -1;
+                status = -1;
             }
-            final int st = status;
-            js("window.mbFetched && window.mbFetched(" + id + "," + st + ")");
+            js("window.mbFetched && window.mbFetched(" + id + "," + status + ")");
         }, "MbFetch").start();
     }
 
@@ -99,14 +133,34 @@ public class MbBridge {
         synchronized (fetched) { String t = fetched.remove(id); return t == null ? "" : t; }
     }
 
+    // ---- Teilen, Fundus, Zwischenablage -------------------------------------
+
     @JavascriptInterface
     public void shareText(final String text) {
+        activity.runOnUiThread(() -> chooser(text));
+    }
+
+    /** Direkt an Fundus (dessen Teilen-Ziel); ist Fundus nicht installiert, das normale Teilen-Menue. */
+    @JavascriptInterface
+    public void shareToFundus(final String text) {
         activity.runOnUiThread(() -> {
             Intent i = new Intent(Intent.ACTION_SEND);
             i.setType("text/plain");
             i.putExtra(Intent.EXTRA_TEXT, text == null ? "" : text);
-            activity.startActivity(Intent.createChooser(i, "Teilen"));
+            i.setPackage(FUNDUS);
+            try {
+                activity.startActivity(i);
+            } catch (ActivityNotFoundException e) {
+                chooser(text);
+            }
         });
+    }
+
+    private void chooser(String text) {
+        Intent i = new Intent(Intent.ACTION_SEND);
+        i.setType("text/plain");
+        i.putExtra(Intent.EXTRA_TEXT, text == null ? "" : text);
+        activity.startActivity(Intent.createChooser(i, "Teilen"));
     }
 
     @JavascriptInterface
@@ -117,7 +171,10 @@ public class MbBridge {
         });
     }
 
+    // ---- Statusleiste -------------------------------------------------------
+
     /** Seit 1.1: dunkle Statusleisten-Symbole auf dem hellen Papier, helle im Nachtmodus. */
+    @SuppressWarnings("deprecation")
     @JavascriptInterface
     public void setLightBars(final boolean light) {
         activity.runOnUiThread(() -> {
@@ -137,13 +194,62 @@ public class MbBridge {
         });
     }
 
-    private static Charset charsetFor(String contentType, byte[] data) {
+    // ---- Morgenausgabe (MbMorning) -----------------------------------------
+
+    /** Ein/aus, Uhrzeit und die Feed-Adressen (JSON-Array, wichtigste zuerst) fuer den Vorab-Abruf. */
+    @JavascriptInterface
+    public void setMorning(final boolean on, final int hour, final int minute, final String urlsJson) {
+        activity.runOnUiThread(() -> {
+            String urls = "[]";
+            try { urls = new JSONArray(urlsJson == null ? "[]" : urlsJson).toString(); } catch (Exception ignored) { }
+            MbMorning.configure(activity, on, hour, minute, urls);
+        });
+    }
+
+    /** Benachrichtigungen erlauben lassen (Android 13+), nur auf ausdruecklichen Wunsch der Web-App. */
+    @JavascriptInterface
+    public boolean askNotify() {
+        if (Build.VERSION.SDK_INT < 33) return true;
+        if (activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return true;
+        activity.runOnUiThread(() -> activity.requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 2701));
+        return false;
+    }
+
+    /** Vorab geholter Feed (hoechstens maxAgeMin alt) oder "". */
+    @JavascriptInterface
+    public String prefetched(String url, int maxAgeMin) { return MbMorning.read(activity, url, maxAgeMin); }
+
+    @JavascriptInterface
+    public void clearPrefetch() { MbMorning.clear(activity); }
+
+    /** Wann zuletzt vorab geholt wurde (ms) und wie viele Feeds, als "zeit,anzahl". */
+    @JavascriptInterface
+    public String prefetchInfo() { return MbMorning.info(activity); }
+
+    // ---- Gemini Nano (MbAi) -------------------------------------------------
+
+    @JavascriptInterface
+    public String aiStatus() { return ai.status(); }
+
+    @JavascriptInterface
+    public void aiDownload() { ai.download(); }
+
+    @JavascriptInterface
+    public void aiPrompt(int id, String text) { ai.prompt(id, text); }
+
+    // ---- intern -------------------------------------------------------------
+
+    static Charset charsetFor(String contentType, byte[] data) {
         String name = null;
         if (contentType != null) { Matcher m = CS_HEADER.matcher(contentType); if (m.find()) name = m.group(1); }
         if (name == null) {
-            String head = new String(data, 0, Math.min(200, data.length), Charset.forName("ISO-8859-1"));
+            String head = new String(data, 0, Math.min(2048, data.length), Charset.forName("ISO-8859-1"));
             Matcher m = CS_XML.matcher(head);
             if (m.find()) name = m.group(1);
+            else {
+                Matcher h = Pattern.compile("<meta[^>]+charset=[\"']?([\\w.:-]+)", Pattern.CASE_INSENSITIVE).matcher(head);
+                if (h.find()) name = h.group(1);
+            }
         }
         try { if (name != null) return Charset.forName(name); } catch (Exception ignored) { }
         return Charset.forName("UTF-8");

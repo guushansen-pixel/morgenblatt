@@ -16,8 +16,8 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$VersionName = '1.2',
-    [int]$VersionCode = 3,
+    [string]$VersionName = '2.0',
+    [int]$VersionCode = 4,
     [switch]$Release,
     [switch]$Install
 )
@@ -53,10 +53,50 @@ $appDir      = Join-Path $ApkBuilder "apps\$AppName"
 
 $javaDir = Join-Path $appDir ("app\src\main\java\" + $PackageId.Replace('.', '\'))
 
-# --- Java-Quelle der Bruecke ---------------------------------------------------
-$src = [System.IO.File]::ReadAllText((Join-Path $ProjectRoot 'android-src\MbBridge.java'))
-$src = Replace-Once $src 'package __PACKAGE__;' "package $PackageId;" 'package-Platzhalter in MbBridge'
-Write-TextNoBom -Path (Join-Path $javaDir 'MbBridge.java') -Content $src
+# --- Java-Quellen: Bruecke, Morgenausgabe (seit 2.0), Gemini Nano (seit 2.0) ----
+foreach ($f in 'MbBridge', 'MbMorning', 'MbAi') {
+    $src = [System.IO.File]::ReadAllText((Join-Path $ProjectRoot "android-src\$f.java"))
+    $src = Replace-Once $src 'package __PACKAGE__;' "package $PackageId;" "package-Platzhalter in $f"
+    Write-TextNoBom -Path (Join-Path $javaDir "$f.java") -Content $src
+}
+
+# --- Manifest: Benachrichtigung, Neustart, Empfaenger der Morgenausgabe -------
+$manifestPath = Join-Path $appDir 'app\src\main\AndroidManifest.xml'
+$manifest = [System.IO.File]::ReadAllText($manifestPath)
+$manifest = Replace-Once $manifest '<uses-permission android:name="android.permission.INTERNET" />' @'
+<uses-permission android:name="android.permission.INTERNET" />
+    <!-- Morgenausgabe (seit 2.0): Benachrichtigung um 7 Uhr, nach Neustart neu planen -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+'@.TrimEnd() 'INTERNET-Berechtigung'
+$manifest = Replace-Once $manifest '</activity>' @'
+</activity>
+
+        <!-- Morgenausgabe (seit 2.0): Alarm, Neustart und App-Update (MbMorning.java) -->
+        <receiver android:name=".MbMorning" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+'@.TrimEnd() '</activity>'
+Write-TextNoBom -Path $manifestPath -Content $manifest
+
+# --- Gradle: AndroidX + ML Kit (Gemini Nano), minSdk 26 (Muster: second-brain) --
+$propsPath = Join-Path $appDir 'gradle.properties'
+$props = [System.IO.File]::ReadAllText($propsPath)
+$props = Replace-Once $props 'android.useAndroidX=false' 'android.useAndroidX=true' 'useAndroidX'
+Write-TextNoBom -Path $propsPath -Content $props
+
+$gradlePath = Join-Path $appDir 'app\build.gradle.kts'
+$gradle = [System.IO.File]::ReadAllText($gradlePath)
+$gradle = Replace-Once $gradle 'minSdk = 24' 'minSdk = 26' 'minSdk'
+$gradle = Replace-Once $gradle 'dependencies {' @'
+dependencies {
+    // Gemini Nano auf dem Geraet (ML Kit GenAI Prompt API, nutzt Android AICore) - Kurzfassungen
+    implementation("com.google.mlkit:genai-prompt:1.0.0-beta5")
+'@.TrimEnd() 'dependencies-Block'
+Write-TextNoBom -Path $gradlePath -Content $gradle
 
 # --- MainActivity.java -----------------------------------------------------
 $mainActivityPath = Join-Path $javaDir 'MainActivity.java'
