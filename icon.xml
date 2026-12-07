@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher-Icon fuer Morgenblatt: Zeitungsseite auf Papierweiss mit roter
+     Kopfzeile, Aufmacher mit Bild und zwei Spalten.
+     108x108, Motiv innerhalb von Radius 31 um die Mitte (54,54), damit die
+     runde Launcher-Maske nichts abschneidet. Hintergrundfarbe kommt per
+     -IconBackground (#F5F3EE). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Blatt mit Schatten (Ecken bei Radius ~27) -->
+    <path android:fillColor="#D9D4C7" android:pathData="M38,36 h36 v40 h-36 z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M36,34 h36 v40 h-36 z" />
+
+    <!-- Kopfzeile -->
+    <path android:fillColor="#C8102E" android:pathData="M40,38 h28 v6 h-28 z" />
+    <path android:fillColor="#1A1A1A" android:pathData="M40,46 h28 v1.2 h-28 z" />
+
+    <!-- Aufmacher: Bildkasten links, Zeilen rechts -->
+    <path android:fillColor="#1A1A1A" android:pathData="M40,50 h12 v9 h-12 z" />
+    <path android:fillColor="#4A4A4A" android:pathData="M55,50 h13 v2 h-13 z M55,53.5 h13 v2 h-13 z M55,57 h9 v2 h-9 z" />
+
+    <!-- Zwei Spalten -->
+    <path android:fillColor="#7A7A7A" android:pathData="M40,62 h12 v1.6 h-12 z M40,65.5 h12 v1.6 h-12 z M40,69 h9 v1.6 h-9 z" />
+    <path android:fillColor="#7A7A7A" android:pathData="M55,62 h13 v1.6 h-13 z M55,65.5 h13 v1.6 h-13 z M55,69 h10 v1.6 h-10 z" />
+</vector>

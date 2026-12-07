@@ -1,0 +1,61 @@
+# Morgenblatt
+
+Persönliche Morgenzeitung als Android-App: holt RSS/Atom-Feeds zu Daniels
+Themen, stellt daraus eine feste Morgenausgabe mit Rubriken zusammen und
+lernt auf dem Gerät aus 👍/👎. Reine Web-App in einer Datei
+(`web/index.html`), die per [apk-builder](../apk-builder) zur APK wird.
+Erste App im Workspace mit INTERNET-Berechtigung, nur für den Feed-Abruf.
+Details zu Rubriken, Quellen und Bewertung in [README.md](README.md),
+Versionen in [CHANGELOG.md](CHANGELOG.md).
+
+## Build & Test
+
+Kein Bundler. Testserver `morgenblatt` aus der Workspace-`.claude/launch.json`
+(Port 8290, `node tools/serve.mjs`), dann `http://localhost:8290/web/`.
+Der Server hat `/proxy?url=https://…`, der im Browser die native Brücke
+ersetzt (CORS). `?nofetch=1` verhindert den automatischen Abruf beim Start.
+Selbsttest in der Konsole: `mbTests()` muss `0 Fehler` zeigen.
+
+Nach jedem Test `localStorage.clear()` im Testtab (Schlüssel
+`morgenblatt.*.v1`). Achtung, der Browser-Pane hat mehrere Tabs: erst
+prüfen, dass der Tab auf Port 8290 steht.
+
+APK bauen über den Wrapper (Brücke `MbAndroid`, Schalter `-Online`):
+
+```powershell
+cd "D:\claude code projects\morgenblatt"
+.\build.ps1 -VersionName "1.0" -VersionCode 1 -Release   # signiert -> dist\morgenblatt-<v>.apk
+```
+
+Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
+`node ..\apk-builder\tools\gh-release.mjs`.
+
+## Konventionen
+
+- Alles in `web/index.html`, kein Framework. Netz nur über
+  `MbAndroid.fetchUrl(url, id)` → `window.mbFetched(id, status)` →
+  `takeFetched(id)` (Text, Zeichensatz schon dekodiert). Nur https.
+- Keine Google- oder YouTube-Feeds, kein X (kostet), kein eigener Server,
+  keine Cloud-KI. Daten nur in localStorage auf dem Gerät.
+- Quellen in `SEED_SOURCES` sind von Hand geprüft (HTTP 200, aktuelle
+  Einträge). `need` = nur Meldungen mit einem dieser Wörter (z. B. tz-Feeds
+  oder Lokalsport, die breit sind). Neue Quellen vorher per Proxy probieren.
+- `parseFeed` kann RSS 2.0, RDF und Atom; HTML-Entities in kaputtem XML
+  (`&uuml;` bei wuerzburg.de) repariert `fixEntities`.
+- Bewertung `scoreItem` ist rein und erklärt sich selbst (`why`, in der App
+  als „weil: …“). Lernen `learn` verschiebt Thema/Quelle/Titelwörter, `decay`
+  lässt alles 3 % pro Tag verblassen. `FLUFF` drückt Beiwerk nach unten.
+- `buildEdition`: je Rubrik erst die beste Meldung, dann auffüllen bis
+  `perTopic`, dann ein Überraschungs-Slot; der Rest ist „Nachschlag“.
+- Zurück-Geste: das Template ruft `webView.goBack()`, die App legt deshalb
+  eigene `history.pushState`-Einträge für Tabs und Dialoge an.
+- Links öffnen per `<a href>` im externen Browser (Template:
+  `shouldOverrideUrlLoading` → `ACTION_VIEW`).
+
+## Ausbaustufen
+
+1. Feeds, Rubriken, Morgenausgabe (1.0)
+2. Daumen-Lernen (1.0)
+3. Claude-Ausgabe einfügen, Auftrag/Profil exportieren (1.0)
+4. Offen: 7-Uhr-Benachrichtigung mit Vorab-Abruf (Muster: Breathe-Well-
+   Erinnerung), „In Fundus merken“ direkt, Gemini-Nano-Kurzfassungen.

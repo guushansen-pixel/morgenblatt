@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Morgenblatt</title>
+<style>
+/* Morgenblatt - Design 2026 (gemeinsame Grundlage aus Breathe Well 2.9) in Zeitungsform:
+   Papierweiss bei Tag, Nachtblau bei Nacht (System oder Schalter), Akzent Zeitungsrot. */
+:root {
+  --bg: #F5F3EE; --card: #FFFFFF; --line: #E3DED3; --txt: #17202E; --muted: #5F6B7E; --chip: #ECE8DF; --field: #FFFFFF;
+  --acc: #C8102E; --on-acc: #FFFFFF; --good: #2E9C63; --bad: #C4453A; --warn: #B4791C;
+  --shadow: 0 1px 2px rgba(23,32,46,0.05), 0 6px 20px rgba(23,32,46,0.06);
+  --serif: Georgia, "Noto Serif", "Times New Roman", serif;
+  --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px);
+  color-scheme: light;
+}
+html[data-theme="dark"] {
+  --bg: #0C1220; --card: #141D30; --line: #22304A; --txt: #E9EEF6; --muted: #8E9BB3; --chip: #1B2740; --field: #0A1020;
+  --acc: #FF6B6B; --on-acc: #2B0606; --good: #5BD19A; --bad: #F08A7A; --warn: #F2C14E;
+  --shadow: 0 1px 0 rgba(255,255,255,0.03) inset, 0 6px 18px rgba(0,0,0,0.25);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--txt); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+body { padding: calc(14px + var(--sat)) 16px calc(86px + var(--sab)); max-width: 680px; margin: 0 auto; }
+button { font: inherit; color: var(--txt); background: var(--chip); border: none; border-radius: 14px; padding: 10px 14px; cursor: pointer; }
+button.primary { background: var(--acc); color: var(--on-acc); border-radius: 999px; font-weight: 700; box-shadow: 0 6px 16px rgba(200,16,46,0.22); }
+button.ghost { background: none; box-shadow: inset 0 0 0 1px var(--line); }
+button.block { display: block; width: 100%; margin-top: 8px; }
+button.small { padding: 6px 10px; font-size: 13px; border-radius: 999px; }
+input, textarea, select { font: inherit; color: var(--txt); background: var(--field); border: 1px solid var(--line); border-radius: 12px; padding: 9px 11px; width: 100%; }
+textarea { min-height: 120px; resize: vertical; }
+a { color: inherit; }
+.muted { color: var(--muted); } .small { font-size: 13px; }
+.card { background: var(--card); border-radius: 20px; padding: 16px; margin-bottom: 12px; box-shadow: var(--shadow); }
+.row { display: flex; gap: 8px; align-items: center; } .grow { flex: 1; min-width: 0; }
+h2.sec { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 22px 2px 8px; }
+.empty { text-align: center; color: var(--muted); padding: 28px 10px; }
+.screen { display: none; } .screen.active { display: block; }
+
+/* Kopf der Zeitung */
+.mast { text-align: center; border-bottom: 3px double var(--txt); padding-bottom: 8px; margin-bottom: 6px; }
+.mast h1 { font-family: var(--serif); font-size: 40px; font-weight: 700; letter-spacing: -0.02em; margin: 4px 0 0; }
+.mast .dl { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); margin-top: 6px; padding-top: 5px; }
+.status { font-size: 13px; color: var(--muted); text-align: center; margin: 8px 0; min-height: 18px; }
+.status .bar { height: 4px; background: var(--chip); border-radius: 2px; overflow: hidden; margin: 6px auto 0; max-width: 220px; }
+.status .bar i { display: block; height: 100%; background: var(--acc); width: 0; transition: width .2s; }
+
+/* Ressort und Artikel */
+.ressort { font-family: var(--serif); font-size: 15px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--acc); border-bottom: 1px solid var(--line); padding: 18px 0 5px; margin: 0; }
+.art { padding: 14px 0 12px; border-bottom: 1px solid var(--line); }
+.art:last-child { border-bottom: none; }
+.art h3 { font-family: var(--serif); font-size: 21px; line-height: 1.25; margin: 0 0 6px; font-weight: 700; }
+.art.lead h3 { font-size: 26px; }
+.art h3 a { text-decoration: none; }
+.art p { margin: 0 0 6px; color: var(--txt); opacity: .9; }
+.art .meta { font-size: 12px; color: var(--muted); }
+.art .why { font-size: 11px; color: var(--muted); opacity: .8; margin-top: 2px; }
+.art .acts { display: flex; gap: 6px; margin-top: 8px; }
+.art .acts button { padding: 6px 12px; font-size: 14px; border-radius: 999px; }
+.art .acts button.on-up { background: rgba(46,156,99,0.18); box-shadow: inset 0 0 0 1px var(--good); }
+.art .acts button.on-down { background: rgba(196,69,58,0.14); box-shadow: inset 0 0 0 1px var(--bad); }
+.art.down { opacity: .45; }
+.tag { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--on-acc); background: var(--acc); border-radius: 4px; padding: 1px 6px; margin-right: 6px; vertical-align: 2px; }
+.tag.claude { background: #D97757; }
+.end { text-align: center; padding: 24px 0 8px; font-family: var(--serif); }
+.end b { font-size: 18px; }
+
+/* Themen */
+.topic { padding: 10px 0; border-top: 1px solid var(--line); }
+.topic:first-child { border-top: none; }
+.wt { display: flex; align-items: center; gap: 6px; }
+.wt b { min-width: 34px; text-align: center; font-variant-numeric: tabular-nums; }
+.src { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: 14px; }
+.src input { width: auto; }
+.src .err { color: var(--bad); font-size: 12px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.chips span { font-size: 12px; background: var(--chip); border-radius: 999px; padding: 3px 9px; }
+.chips span.neg { background: rgba(196,69,58,0.14); }
+
+/* Unterleiste */
+nav#tabs { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; gap: 4px; padding: 8px 10px calc(8px + var(--sab));
+  background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-top: 1px solid var(--line); z-index: 20; }
+nav#tabs button { background: none; flex: 1; max-width: 140px; font-size: 13px; color: var(--muted); padding: 8px 4px; border-radius: 12px; }
+nav#tabs button.on { color: var(--acc); font-weight: 700; background: var(--chip); }
+
+/* Modal */
+#modal { position: fixed; inset: 0; background: rgba(4,8,16,.5); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); display: none; align-items: flex-end; z-index: 50; }
+#modal.on { display: flex; }
+#modal > div { background: var(--card); width: 100%; max-width: 680px; margin: 0 auto; border-radius: 24px 24px 0 0; padding: 18px 16px calc(18px + var(--sab)); max-height: 88vh; overflow-y: auto; box-shadow: 0 -10px 40px rgba(0,0,0,.3); }
+#modal h3 { margin: 0 0 10px; }
+#toast { position: fixed; left: 50%; bottom: calc(80px + var(--sab)); transform: translateX(-50%); background: var(--txt); color: var(--bg); padding: 8px 14px; border-radius: 999px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 60; }
+#toast.on { opacity: 1; }
+</style>
+</head>
+<body>
+
+<section id="s-today" class="screen active">
+  <div class="mast">
+    <h1>Morgenblatt</h1>
+    <div class="dl"><span id="m-date"></span><span id="m-ed"></span></div>
+  </div>
+  <div class="status" id="status"></div>
+  <div id="paper"></div>
+</section>
+
+<section id="s-topics" class="screen">
+  <h2 class="sec">Deine Themen</h2>
+  <div class="card" id="topics"></div>
+  <button class="block ghost" id="btn-add-topic">+ Thema</button>
+  <h2 class="sec">Was die Zeitung über dich gelernt hat</h2>
+  <div class="card" id="learned"></div>
+  <h2 class="sec">Einstellungen</h2>
+  <div class="card" id="settings"></div>
+</section>
+
+<section id="s-archive" class="screen">
+  <h2 class="sec">Frühere Ausgaben</h2>
+  <div id="archive"></div>
+</section>
+
+<section id="s-claude" class="screen">
+  <h2 class="sec">Claude bespielt die Zeitung</h2>
+  <div class="card">
+    <b>Ausgabe von Claude übernehmen</b>
+    <div class="muted small" style="margin:4px 0 8px">Claude schreibt dir eine Ausgabe im Morgenblatt-Format (der Auftrag unten erklärt es ihm). Antwort hier einfügen – sie erscheint als Ausgabe „von Claude“, dein 👍/👎 lernt genauso mit.</div>
+    <textarea id="cl-in" placeholder="MORGENBLATT-JSON-START … MORGENBLATT-JSON-ENDE"></textarea>
+    <button class="block primary" id="cl-import">Übernehmen</button>
+  </div>
+  <div class="card">
+    <b>Auftrag für Claude</b>
+    <div class="muted small" style="margin:4px 0 8px">Enthält deine Themen und was die Zeitung über deine Vorlieben gelernt hat (keine gelesenen Artikel, keine Gerätedaten).</div>
+    <button class="block ghost" id="cl-copy">Auftrag kopieren / teilen</button>
+  </div>
+</section>
+
+<nav id="tabs">
+  <button data-tab="today" class="on">Heute</button>
+  <button data-tab="topics">Themen</button>
+  <button data-tab="archive">Archiv</button>
+  <button data-tab="claude">Claude</button>
+</nav>
+<div id="modal"><div id="modal-sheet"></div></div>
+<div id="toast"></div>
+
+<script>
+(function () {
+'use strict';
+// =====================================================================
+// Morgenblatt: persoenliche Morgenzeitung aus RSS-/Atom-Feeds.
+// Abruf nur ueber die native Bruecke (MbAndroid.fetchUrl) bzw. im Browser-
+// Test ueber /proxy von tools/serve.mjs. Kein eigener Server, keine Konten,
+// alles Gelernte bleibt im localStorage. Bewusst ohne Google/YouTube-Feeds.
+// =====================================================================
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const K = { topics: 'morgenblatt.topics.v1', sources: 'morgenblatt.sources.v1', items: 'morgenblatt.items.v1', eds: 'morgenblatt.editions.v1',
+  w: 'morgenblatt.weights.v1', react: 'morgenblatt.reactions.v1', set: 'morgenblatt.settings.v1', health: 'morgenblatt.health.v1' };
+function load(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
+let storeFailed = false;
+function store(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { storeFailed = true; } }
+const clone = o => JSON.parse(JSON.stringify(o));
+const H = 3600000, D = 86400000;
+function ymd(t) { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+
+// ---------------------------------------------------------------------
+// Startausstattung (Daniels Themen vom 2026-12-07). Quellen am 2026-12-07
+// geprueft (HTTP 200, aktuelle Eintraege). need = nur Meldungen, die eines
+// dieser Woerter enthalten (fuer allgemeine Feeds).
+// ---------------------------------------------------------------------
+const NBA_GERMANS = ['Schröder', 'Schroder', 'Franz Wagner', 'Moritz Wagner', 'Wagner', 'Theis', 'Kleber', 'da Silva', 'Hukporti', 'Bonga', 'Voigtmann', 'German', 'Germany'];
+const SEED_TOPICS = [
+  { id: 'ki', name: 'KI', boost: ['KI', 'künstliche Intelligenz', 'OpenAI', 'Anthropic', 'Claude', 'Gemini', 'ChatGPT', 'GPT', 'LLM', 'AI', 'Agent'] },
+  { id: 'boerse', name: 'Börse & ETF', boost: ['MSCI World', 'ETF', 'DAX', 'Nasdaq', 'S&P 500', 'Nvidia', 'KI-Aktien', 'AI trade', 'Tech-Aktien', 'Zinsen', 'Fed', 'EZB', 'Rally', 'Rekordhoch'] },
+  { id: 'krypto', name: 'Krypto', boost: ['Bitcoin', 'BTC', 'Ethereum', 'ETH', 'ETF', 'Krypto'] },
+  { id: 'bayern', name: 'FC Bayern', boost: ['FC Bayern', 'Bayern', 'Kompany', 'Kane', 'Musiala', 'Champions League'] },
+  { id: 'baskets', name: 'Würzburg Baskets', boost: ['Baskets', 'BBL'] },
+  { id: 'nba', name: 'NBA – die Deutschen', boost: NBA_GERMANS },
+  { id: 'wuerzburg', name: 'Würzburg & Bergtheim', boost: ['Bergtheim', 'Würzburg', 'Landkreis Würzburg'] },
+  { id: 'longevity', name: 'Longevity', boost: ['Longevity', 'Huberman', 'Rhonda Patrick', 'Attia', 'Altern', 'aging', 'lifespan', 'healthspan', 'Senolytic', 'VO2'] },
+  { id: 'welt', name: 'Überraschung', surprise: true, boost: [] },
+];
+const SEED_SOURCES = [
+  ['decoder', 'The Decoder', 'https://the-decoder.de/feed/', 'ki'],
+  ['heiseki', 'heise KI', 'https://www.heise.de/thema/Kuenstliche-Intelligenz.xml', 'ki'],
+  ['t3nki', 't3n KI', 'https://t3n.de/tag/kuenstliche-intelligenz/rss.xml', 'ki'],
+  ['vergeai', 'The Verge AI', 'https://www.theverge.com/rss/ai-artificial-intelligence/index.xml', 'ki'],
+  ['tcai', 'TechCrunch AI', 'https://techcrunch.com/category/artificial-intelligence/feed/', 'ki'],
+  ['tswirt', 'tagesschau Wirtschaft', 'https://www.tagesschau.de/wirtschaft/index~rss2.xml', 'boerse'],
+  ['fazfin', 'FAZ Finanzen', 'https://www.faz.net/rss/aktuell/finanzen/', 'boerse'],
+  ['hbfin', 'Handelsblatt Finanzen', 'https://www.handelsblatt.com/contentexport/feed/finanzen', 'boerse'],
+  ['fnet', 'finanzen.net', 'https://www.finanzen.net/rss/news', 'boerse'],
+  ['ntvwirt', 'n-tv Wirtschaft', 'https://www.n-tv.de/wirtschaft/rss', 'boerse'],
+  ['cnbc', 'CNBC', 'https://www.cnbc.com/id/100003114/device/rss/rss.html', 'boerse'],
+  ['btcecho', 'BTC-ECHO', 'https://www.btc-echo.de/feed/', 'krypto'],
+  ['ctele', 'Cointelegraph', 'https://cointelegraph.com/rss', 'krypto'],
+  ['decrypt', 'Decrypt', 'https://decrypt.co/feed', 'krypto'],
+  ['kickerfcb', 'kicker FC Bayern', 'https://newsfeed.kicker.de/team/fc-bayern-muenchen', 'bayern'],
+  ['tzfcb', 'tz FC Bayern', 'https://www.tz.de/sport/fc-bayern/rssfeed.rdf', 'bayern'],
+  ['fcbinside', 'FCBinside', 'https://fcbinside.de/feed/', 'bayern'],
+  ['mplokal', 'Main-Post Lokalsport', 'https://www.mainpost.de/wuerzburg/sport/rss', 'baskets', ['Baskets', 'Basketball']],
+  ['mpsport', 'Main-Post Sport', 'https://www.mainpost.de/sport/rss', 'baskets', ['Baskets']],
+  ['espnnba', 'ESPN NBA', 'https://www.espn.com/espn/rss/nba/news', 'nba', NBA_GERMANS],
+  ['cbsnba', 'CBS NBA', 'https://www.cbssports.com/rss/headlines/nba/', 'nba', NBA_GERMANS],
+  ['mpwue', 'Main-Post Würzburg', 'https://www.mainpost.de/wuerzburg/rss', 'wuerzburg'],
+  ['mpstadt', 'Main-Post Stadt Würzburg', 'https://www.mainpost.de/wuerzburg/stadtwuerzburg/rss', 'wuerzburg'],
+  ['stadtwue', 'Stadt Würzburg', 'https://www.wuerzburg.de/rss', 'wuerzburg'],
+  ['wueerleben', 'Würzburg erleben', 'https://wuerzburgerleben.de/feed/', 'wuerzburg'],
+  ['lifespan', 'Lifespan.io', 'https://www.lifespan.io/feed/', 'longevity'],
+  ['fightaging', 'Fight Aging!', 'https://www.fightaging.org/feed/', 'longevity'],
+  ['huberman', 'Huberman Lab (Podcast)', 'https://feeds.megaphone.fm/hubermanlab', 'longevity'],
+  ['fmf', 'FoundMyFitness (Rhonda Patrick)', 'https://podcast.foundmyfitness.com/rss.xml', 'longevity'],
+  ['tstop', 'tagesschau', 'https://www.tagesschau.de/index~rss2.xml', 'welt'],
+].map(([id, name, url, topic, need]) => ({ id, name, url, topic, need: need || null, on: true }));
+const DEFAULT_SETTINGS = { size: 12, perTopic: 3, theme: 'auto', maxAgeH: 36, podcastAgeD: 10 };
+
+const db = {
+  topics: load(K.topics, null) || clone(SEED_TOPICS),
+  sources: load(K.sources, null) || clone(SEED_SOURCES),
+  items: load(K.items, []),          // [{id, t(title), s(summary), l(link), src, topic, d(date ms), f(fetched ms), pod}]
+  eds: load(K.eds, []),              // [{date, at, ids:[itemId], more:[itemId], by:'feeds'|'claude', claude?:[items]}]
+  w: Object.assign({ topic: {}, source: {}, word: {}, decayed: 0 }, load(K.w, {})),
+  react: load(K.react, {}),          // {itemId: 1|-1}
+  settings: Object.assign({}, DEFAULT_SETTINGS, load(K.set, {})),
+  health: load(K.health, {}),        // {sourceId: {ok, at, n, err}}
+};
+function saveAll() { store(K.topics, db.topics); store(K.sources, db.sources); store(K.items, db.items); store(K.eds, db.eds); store(K.w, db.w); store(K.react, db.react); store(K.set, db.settings); store(K.health, db.health); }
+
+// ---------------------------------------------------------------------
+// Text-Werkzeuge (rein)
+// ---------------------------------------------------------------------
+const STOP = new Set(('der die das und oder aber den dem des ein eine einer eines einem einen nicht mit von für fuer auf aus bei nach über ueber unter vor zum zur ist sind war wird werden hat haben im in am an als auch so wie was wer wo es er sie wir ihr ich du sich noch nur schon mehr jetzt neue neuer neues heute gegen beim dass weil doch bis ohne seit diese dieser dieses alle kann soll will muss the a an and or of to in on for with at by from is are was were be as it its this that these those new how why what who after over into about your you his her their our more than just now says say said will can could would gets get').split(' '));
+function fold(s) { return String(s || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+/** Kommt das Wort/die Wortgruppe als ganzes Wort im Text vor? (Umlaute egal, Gross/klein egal) */
+function hasWord(text, w) {
+  const t = ' ' + fold(text).replace(/[^a-z0-9&+-]+/g, ' ') + ' ', x = fold(w).replace(/[^a-z0-9&+-]+/g, ' ').trim();
+  return !!x && t.indexOf(' ' + x + ' ') >= 0;
+}
+function words(title) {
+  const out = [];
+  fold(title).replace(/[^a-z0-9-]+/g, ' ').split(' ').forEach(w => { w = w.replace(/^-+|-+$/g, ''); if (w.length >= 4 && !STOP.has(w) && out.indexOf(w) < 0) out.push(w); });
+  return out;
+}
+function stripHtml(s) {
+  return String(s || '').replace(/<!\[CDATA\[|\]\]>/g, '').replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/&#(\d+);/g, (m, n) => String.fromCharCode(+n)).replace(/&#x([0-9a-f]+);/gi, (m, n) => String.fromCharCode(parseInt(n, 16))).replace(/&[a-z]+;/gi, ' ')
+    .replace(/\s+/g, ' ').trim();
+}
+/** Hoechstens zwei Saetze, hoechstens ~260 Zeichen. */
+function twoSentences(s) {
+  s = stripHtml(s).replace(/\s*(Weiterlesen|Read more|mehr lesen|The post .* appeared first on .*)\s*\.*$/i, '').trim();
+  const parts = s.match(/[^.!?]+[.!?]+["“”»]?(\s|$)/g) || [s];
+  let out = '';
+  for (const p of parts) { if (out && (out + p).length > 260) break; out += p; if (out.split(/[.!?]["“”»]?\s/).length > 2) break; }
+  out = out.trim() || s;
+  return out.length > 280 ? out.slice(0, 270).replace(/\s+\S*$/, '') + ' …' : out;
+}
+function hashId(s) { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return 'i' + (h >>> 0).toString(36); }
+
+/** RSS 2.0, RSS 1.0 (RDF) und Atom in [{t, s, l, d, pod}] (rein bis auf DOMParser). */
+/** HTML-Entities wie &uuml; sind in XML verboten (z. B. wuerzburg.de): vorher in Zeichen umwandeln. */
+function fixEntities(xml) {
+  const ta = document.createElement('textarea');
+  return String(xml).replace(/&(?!(?:amp|lt|gt|quot|apos|#d+|#x[0-9a-f]+);)([a-z][a-z0-9]*);/gi, (m, n) => {
+    ta.innerHTML = '&' + n + ';'; const c = ta.value;
+    return c === '&' + n + ';' ? '&amp;' + n + ';' : c.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  });
+}
+function parseFeed(xml) {
+  let doc = new DOMParser().parseFromString(xml, 'text/xml');
+  if (doc.getElementsByTagName('parsererror').length) doc = new DOMParser().parseFromString(fixEntities(xml), 'text/xml');
+  if (doc.getElementsByTagName('parsererror').length) return null;
+  const nodes = [].slice.call(doc.getElementsByTagName('item')).concat([].slice.call(doc.getElementsByTagName('entry')));
+  const kid = (n, names) => { for (const nm of names) { const e = n.getElementsByTagName(nm)[0]; if (e && e.textContent.trim()) return e; } return null; };
+  return nodes.map(n => {
+    const tEl = kid(n, ['title']);
+    let link = '';
+    const links = n.getElementsByTagName('link');
+    for (const l of links) { const href = l.getAttribute('href'); const rel = l.getAttribute('rel'); if (href && (!rel || rel === 'alternate')) { link = href; break; } if (!href && l.textContent.trim()) { link = l.textContent.trim(); break; } }
+    if (!link) { const g = kid(n, ['guid', 'id']); if (g && /^https?:/.test(g.textContent.trim())) link = g.textContent.trim(); }
+    if (link.startsWith('//')) link = 'https:' + link;
+    const dEl = kid(n, ['pubDate', 'published', 'updated', 'dc:date', 'date']);
+    const sEl = kid(n, ['description', 'summary', 'content:encoded', 'content', 'itunes:summary']);
+    const d = dEl ? Date.parse(dEl.textContent.trim()) : NaN;
+    return { t: stripHtml(tEl ? tEl.textContent : ''), s: twoSentences(sEl ? sEl.textContent : ''), l: link, d: isNaN(d) ? 0 : d,
+      pod: !!n.getElementsByTagName('enclosure')[0] && /audio/.test((n.getElementsByTagName('enclosure')[0].getAttribute('type') || '')) };
+  }).filter(x => x.t && /^https?:\/\//.test(x.l));
+}
+
+// ---------------------------------------------------------------------
+// Doppelte Meldungen (rein): gleiche Geschichte aus mehreren Quellen
+// ---------------------------------------------------------------------
+function similar(a, b) {
+  const A = words(a), B = words(b); if (!A.length || !B.length) return 0;
+  let n = 0; A.forEach(w => { if (B.indexOf(w) >= 0) n++; });
+  return n / Math.min(A.length, B.length);
+}
+/** Gruppen bilden: [{best, also:[item]}]. Aehnlich = mind. 60 % der Woerter des kuerzeren Titels und mind. 3 gemeinsame, innerhalb 36 h. */
+function clusterItems(items) {
+  const groups = [];
+  items.forEach(it => {
+    const g = groups.find(g => Math.abs(g.best.d - it.d) < 36 * H && similar(g.best.t, it.t) >= 0.6 && words(g.best.t).filter(w => words(it.t).indexOf(w) >= 0).length >= 3);
+    if (g) { g.also.push(it); if ((it.s || '').length > (g.best.s || '').length && it.topic === g.best.topic) { g.also.push(g.best); g.also.splice(g.also.indexOf(it), 1); g.best = it; } }
+    else groups.push({ best: it, also: [] });
+  });
+  return groups;
+}
+
+// ---------------------------------------------------------------------
+// Bewertung und Lernen (rein, mit Gewichten W)
+// ---------------------------------------------------------------------
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+function topicById(id, topics) { return (topics || db.topics).find(t => t.id === id); }
+/** Punktzahl + Begruendung einer Meldung. now in ms. */
+/** Beiwerk (Raetsel, Galerien, Gewinnspiele, Promi-Klatsch) rutscht nach unten, bleibt aber erreichbar. */
+const FLUFF = ['Adventskalender', 'Gewinnspiel', 'Rätsel', 'Quiz', 'Bildergalerie', 'Fotostrecke', 'Bilder', 'Horoskop', 'Helene Fischer', 'Dschungelcamp', 'Bachelor', 'Promi', 'Royals'];
+function scoreItem(it, W, topics, now, alsoN) {
+  const tp = topicById(it.topic, topics) || { boost: [] };
+  const why = []; let s = 2;
+  const wt = W.topic[it.topic] || 0, ws = W.source[it.src] || 0; s += wt + ws;
+  if (wt >= 0.5) why.push('mag ich: ' + tp.name); if (ws >= 0.5) why.push('Quelle gern gelesen');
+  let ww = 0; const hits = [];
+  words(it.t).forEach(w => { const v = W.word[w] || 0; if (v) { ww += v; if (v > 0.3) hits.push(w); } });
+  ww = clamp(ww, -3, 3); s += ww; if (hits.length) why.push('Stichwort ' + hits.slice(0, 2).join(', '));
+  const b = (tp.boost || []).filter(k => hasWord(it.t + ' ' + (it.s || ''), k));
+  if (b.length) { s += 0.6 * Math.min(3, b.length); why.push(b.slice(0, 2).join(', ')); }
+  if (alsoN) { s += 0.5 * Math.min(3, alsoN); why.push('in ' + (alsoN + 1) + ' Quellen'); }
+  if (FLUFF.some(k => hasWord(it.t, k)) || /\/(mediathek|bildergalerie|galerie)\//i.test(it.l || '')) { s -= 1.5; why.push('eher Beiwerk'); }
+  const ageH = Math.max(0, (now - (it.d || it.f || now)) / H);
+  s -= it.pod ? ageH / 96 : ageH / 24;
+  return { s, why };
+}
+/** Daumen: Thema, Quelle und Titelwoerter in Richtung dir (+1/-1) verschieben. */
+function learn(W, it, dir) {
+  const add = (o, k, v) => { o[k] = clamp(Math.round(((o[k] || 0) + v) * 100) / 100, -3, 3); if (!o[k]) delete o[k]; };
+  add(W.topic, it.topic, 0.3 * dir); add(W.source, it.src, 0.15 * dir);
+  words(it.t).slice(0, 6).forEach(w => add(W.word, w, 0.2 * dir));
+}
+/** Alles Gelernte verblasst langsam (3 % pro Tag), damit alte Launen nicht ewig wirken. */
+function decay(W, now) {
+  const days = W.decayed ? Math.floor((now - W.decayed) / D) : 0;
+  if (!W.decayed) { W.decayed = now; return; }
+  if (days < 1) return;
+  const f = Math.pow(0.97, days);
+  ['topic', 'source', 'word'].forEach(k => { for (const x in W[k]) { W[k][x] = Math.round(W[k][x] * f * 100) / 100; if (Math.abs(W[k][x]) < 0.05) delete W[k][x]; } });
+  W.decayed += days * D;
+}
+
+/** Ausgabe zusammenstellen (rein). shown = schon in frueheren Ausgaben. -> {ids, more, meta:{id:{why,also}}} */
+function buildEdition(items, W, topics, opt) {
+  const now = opt.now, shown = opt.shown || {}, react = opt.react || {};
+  const fresh = items.filter(it => !shown[it.id] && react[it.id] !== -1 && (now - (it.d || it.f)) < (it.pod ? opt.podcastAgeD * D : opt.maxAgeH * H) && !(opt.muted || {})[it.src]);
+  const groups = clusterItems(fresh.sort((a, b) => (b.d || 0) - (a.d || 0)));
+  const scored = groups.map(g => { const sc = scoreItem(g.best, W, topics, now, g.also.length); return { it: g.best, also: g.also, s: sc.s, why: sc.why }; })
+    .filter(x => (W.topic[x.it.topic] || 0) > -2.5).sort((a, b) => b.s - a.s);
+  const pick = [], per = {};
+  const take = x => { pick.push(x); per[x.it.topic] = (per[x.it.topic] || 0) + 1; };
+  const normal = topics.filter(t => !t.surprise && !t.off);
+  // 1. Je Thema das Beste (Reihenfolge = Themenliste), wenn es ordentlich punktet
+  normal.forEach(t => { const x = scored.find(x => x.it.topic === t.id && x.s > 0.5); if (x && pick.length < opt.size) take(x); });
+  // 2. Auffuellen nach Punkten, hoechstens perTopic je Thema
+  scored.forEach(x => { if (pick.length >= opt.size || pick.indexOf(x) >= 0) return; const tp = topicById(x.it.topic, topics); if (!tp || tp.surprise || tp.off) return; if ((per[x.it.topic] || 0) < opt.perTopic) take(x); });
+  // 3. Ein Platz Ueberraschung (allgemeine Nachrichten), damit keine Blase entsteht
+  const sur = scored.find(x => { const tp = topicById(x.it.topic, topics); return tp && tp.surprise && !tp.off; });
+  if (sur) take(sur);
+  const rest = scored.filter(x => pick.indexOf(x) < 0 && !(topicById(x.it.topic, topics) || {}).surprise).slice(0, 30);
+  const meta = {}; pick.concat(rest).forEach(x => { meta[x.it.id] = { why: x.why, also: x.also.map(a => a.src) }; });
+  return { ids: pick.map(x => x.it.id), more: rest.map(x => x.it.id), meta };
+}
+
+// ---------------------------------------------------------------------
+// Claude-Format (rein)
+// ---------------------------------------------------------------------
+/** Liest eine Claude-Ausgabe. Akzeptiert den Block zwischen MORGENBLATT-JSON-START/-ENDE oder reines JSON. */
+function parseClaude(text, topics, now) {
+  let s = String(text || '');
+  const m = s.match(/MORGENBLATT-JSON-START([\s\S]*?)MORGENBLATT-JSON-ENDE/); if (m) s = m[1];
+  const a = s.indexOf('{'), b = s.lastIndexOf('}'); if (a < 0 || b < a) return { error: 'Kein JSON gefunden.' };
+  let j; try { j = JSON.parse(s.slice(a, b + 1)); } catch (e) { return { error: 'JSON kaputt: ' + e.message }; }
+  const arr = Array.isArray(j.items) ? j.items : [];
+  const items = arr.map((x, i) => {
+    const l = String(x.link || x.url || ''); const t = String(x.title || '').trim();
+    let topic = String(x.topic || '').trim();
+    const tp = topics.find(tt => tt.id === topic || fold(tt.name) === fold(topic)); topic = tp ? tp.id : (topics.find(tt => !tt.surprise) || {}).id;
+    return { id: hashId('claude' + (l || t) + i), t, s: twoSentences(x.summary || x.text || ''), l: /^https?:\/\//.test(l) ? l : '', src: 'claude', srcName: String(x.source || 'Claude'), topic, d: now, f: now, claude: true };
+  }).filter(x => x.t);
+  if (!items.length) return { error: 'Keine Meldungen im JSON (Feld items).' };
+  return { items, title: String(j.title || '') };
+}
+function profileText() {
+  const top = (o, n, sign) => Object.entries(o).filter(([, v]) => sign > 0 ? v > 0 : v < 0).sort((a, b) => sign * (b[1] - a[1])).slice(0, n);
+  const tn = id => (topicById(id) || { name: id }).name, sn = id => (db.sources.find(s => s.id === id) || { name: id }).name;
+  const lines = ['Erstelle mir eine Ausgabe meiner persönlichen Morgenzeitung „Morgenblatt“ für heute (' + ymd(Date.now()) + ').', '',
+    'Themen (in dieser Reihenfolge):'];
+  db.topics.filter(t => !t.off && !t.surprise).forEach(t => lines.push('- ' + t.name + (t.boost && t.boost.length ? ' (Stichworte: ' + t.boost.slice(0, 8).join(', ') + ')' : '') + ' [topic: ' + t.id + ']'));
+  const lt = top(db.w.topic, 5, 1), dt = top(db.w.topic, 3, -1), lw = top(db.w.word, 12, 1), dw = top(db.w.word, 8, -1), ls = top(db.w.source, 5, 1);
+  if (lt.length || lw.length || ls.length) lines.push('', 'Mag ich besonders: ' + lt.map(([k]) => tn(k)).concat(lw.map(([k]) => k)).join(', ') + (ls.length ? '; Quellen: ' + ls.map(([k]) => sn(k)).join(', ') : ''));
+  if (dt.length || dw.length) lines.push('Eher nicht: ' + dt.map(([k]) => tn(k)).concat(dw.map(([k]) => k)).join(', '));
+  lines.push('', 'Regeln: nur Meldungen der letzten 24–36 Stunden, doppelte zusammenfassen, keine Werbung, höchstens ' + db.settings.perTopic + ' je Thema, insgesamt etwa ' + db.settings.size + ', dazu eine Überraschung außerhalb meiner Themen (topic: welt). Jede Meldung mit echter Quelle und funktionierendem Link, Zusammenfassung in zwei Sätzen auf Deutsch. Lieber weniger als erfunden.',
+    '', 'Antworte NUR mit diesem Block (gültiges JSON):', 'MORGENBLATT-JSON-START',
+    '{"title": "Morgenblatt ' + ymd(Date.now()) + '", "items": [{"topic": "ki", "title": "…", "summary": "Zwei Sätze.", "source": "heise", "link": "https://…"}]}',
+    'MORGENBLATT-JSON-ENDE');
+  return lines.join('\n');
+}
+
+// ---------------------------------------------------------------------
+// Abruf: native Bruecke oder (Browser-Test) /proxy
+// ---------------------------------------------------------------------
+const bridge = window.MbAndroid || null;
+let fetchSeq = 0; const pending = {};
+window.mbFetched = function (id, status) {
+  const p = pending[id]; if (!p) return; delete pending[id];
+  if (status === 200) p.res(bridge.takeFetched(id)); else p.rej(new Error('HTTP ' + (status || 'Fehler')));
+};
+function getText(url) {
+  if (bridge) return new Promise((res, rej) => { const id = ++fetchSeq; pending[id] = { res, rej }; bridge.fetchUrl(url, id); setTimeout(() => { if (pending[id]) { delete pending[id]; rej(new Error('Zeitüberschreitung')); } }, 30000); });
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return fetch('/proxy?url=' + encodeURIComponent(url)).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); });
+  return Promise.reject(new Error('Kein Netzzugang (nur in der App)'));
+}
+async function fetchAll(onProgress) {
+  const srcs = db.sources.filter(s => s.on && !(topicById(s.topic) || {}).off);
+  let done = 0, ok = 0; const now = Date.now(), known = new Set(db.items.map(i => i.id)); let added = 0;
+  const queue = srcs.slice();
+  async function worker() {
+    while (queue.length) {
+      const src = queue.shift();
+      try {
+        const xml = await getText(src.url);
+        const list = parseFeed(xml);
+        if (!list) throw new Error('kein Feed');
+        let n = 0;
+        list.slice(0, 60).forEach(x => {
+          if (src.need && !src.need.some(w => hasWord(x.t + ' ' + x.s, w))) return;
+          const id = hashId(x.l);
+          if (known.has(id)) return;
+          known.add(id); added++; n++;
+          db.items.push({ id, t: x.t, s: x.s, l: x.l, src: src.id, topic: src.topic, d: x.d || now, f: now, pod: x.pod || undefined });
+        });
+        db.health[src.id] = { ok: true, at: now, n: list.length };
+        ok++;
+      } catch (e) { db.health[src.id] = { ok: false, at: now, err: String(e.message || e).slice(0, 60) }; }
+      done++; onProgress && onProgress(done, srcs.length);
+    }
+  }
+  await Promise.all([0, 1, 2, 3, 4, 5].map(worker));
+  // Vorrat begrenzen: 10 Tage, hoechstens 2500 Meldungen; bewertete und in Ausgaben bleiben
+  const keep = new Set(); db.eds.slice(-14).forEach(e => e.ids.concat(e.more || []).forEach(id => keep.add(id)));
+  db.items = db.items.filter(i => keep.has(i.id) || db.react[i.id] || now - (i.d || i.f) < 10 * D).slice(-2500);
+  saveAll();
+  return { ok, total: srcs.length, added };
+}
+
+// ---------------------------------------------------------------------
+// Ausgabe des Tages
+// ---------------------------------------------------------------------
+function shownMap(exceptDate) { const m = {}; db.eds.forEach(e => { if (e.date !== exceptDate) e.ids.forEach(id => { m[id] = 1; }); }); return m; }
+function mutedMap() { const m = {}; db.sources.forEach(s => { if (!s.on) m[s.id] = 1; }); return m; }
+function todayEd() { const t = ymd(Date.now()); return db.eds.filter(e => e.date === t && e.by !== 'claude').pop(); }
+let edMeta = {};
+function makeEdition() {
+  decay(db.w, Date.now());
+  const t = ymd(Date.now());
+  const r = buildEdition(db.items, db.w, db.topics, { now: Date.now(), shown: shownMap(t), react: db.react, muted: mutedMap(), size: db.settings.size, perTopic: db.settings.perTopic, maxAgeH: db.settings.maxAgeH, podcastAgeD: db.settings.podcastAgeD });
+  db.eds = db.eds.filter(e => !(e.date === t && e.by !== 'claude'));
+  const ed = { date: t, at: Date.now(), ids: r.ids, more: r.more, meta: r.meta, by: 'feeds' };
+  db.eds.push(ed); db.eds = db.eds.slice(-60); saveAll();
+  return ed;
+}
+let busy = false, viewEd = null;
+async function refresh(rebuild) {
+  if (busy) return; busy = true;
+  const st = $('status');
+  st.innerHTML = 'Hole Nachrichten …<div class="bar"><i id="pbar"></i></div>';
+  try {
+    const r = await fetchAll((d, n) => { const b = $('pbar'); if (b) b.style.width = Math.round(d / n * 100) + '%'; });
+    const ed = todayEd();
+    if (!ed || rebuild) makeEdition();
+    else addMore(ed, 99, true);
+    st.textContent = r.ok + ' von ' + r.total + ' Quellen erreicht · ' + r.added + ' neue Meldungen' + (r.ok < r.total ? ' · Details unter Themen' : '');
+  } catch (e) { st.textContent = 'Abruf fehlgeschlagen: ' + e.message; }
+  busy = false; viewEd = null; renderToday();
+}
+/** Nachschlag: die naechsten n aus dem Rest (oder nach Aktualisieren: neue, die besser sind als der Durchschnitt). */
+function addMore(ed, n, onlyNew) {
+  const r = buildEdition(db.items, db.w, db.topics, { now: Date.now(), shown: Object.assign(shownMap(ed.date), Object.fromEntries(ed.ids.map(i => [i, 1]))), react: db.react, muted: mutedMap(), size: 99, perTopic: 99, maxAgeH: db.settings.maxAgeH, podcastAgeD: db.settings.podcastAgeD });
+  ed.meta = Object.assign({}, ed.meta || {}, r.meta);
+  if (onlyNew) { ed.more = r.ids.filter(id => id !== undefined).slice(0, 30); }
+  else { const add = (ed.more || []).filter(id => ed.ids.indexOf(id) < 0).slice(0, n); ed.ids = ed.ids.concat(add); ed.more = (ed.more || []).filter(id => add.indexOf(id) < 0); }
+  saveAll();
+}
+
+// ---------------------------------------------------------------------
+// Darstellung: Heute
+// ---------------------------------------------------------------------
+const WD = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+const MO = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+function fmtDay(d) { const x = new Date(d + 'T12:00:00'); return WD[x.getDay()] + ', ' + x.getDate() + '. ' + MO[x.getMonth()] + ' ' + x.getFullYear(); }
+function ago(t) { const h = (Date.now() - t) / H; return h < 1 ? 'vor ' + Math.max(1, Math.round(h * 60)) + ' min' : h < 24 ? 'vor ' + Math.round(h) + ' h' : (Math.round(h / 24) === 1 ? 'gestern' : 'vor ' + Math.round(h / 24) + ' Tagen'); }
+function itemById(id, ed) { return (ed && ed.claude || []).find(i => i.id === id) || db.items.find(i => i.id === id); }
+function srcName(it) { return it.srcName || (db.sources.find(s => s.id === it.src) || { name: it.src }).name; }
+function articleHtml(it, ed, lead) {
+  const m = (ed.meta || {})[it.id] || {}, r = db.react[it.id];
+  const also = (m.also || []).map(id => (db.sources.find(s => s.id === id) || { name: id }).name).filter((v, i, a) => a.indexOf(v) === i && v !== srcName(it));
+  const tp = topicById(it.topic) || {};
+  return '<article class="art' + (lead ? ' lead' : '') + (r === -1 ? ' down' : '') + '" data-id="' + it.id + '">' +
+    '<h3>' + (tp.surprise ? '<span class="tag">Überraschung</span>' : '') + (it.claude ? '<span class="tag claude">Claude</span>' : '') +
+    (it.l ? '<a href="' + esc(it.l) + '" target="_blank" rel="noopener">' + esc(it.t) + '</a>' : esc(it.t)) + '</h3>' +
+    (it.s && it.s !== it.t ? '<p>' + esc(it.s) + '</p>' : '') +
+    '<div class="meta">' + esc(srcName(it)) + ' · ' + ago(it.d || it.f) + (it.pod ? ' · 🎧 Podcast' : '') + (also.length ? ' · auch bei ' + esc(also.slice(0, 3).join(', ')) : '') + '</div>' +
+    (m.why && m.why.length ? '<div class="why">weil: ' + esc(m.why.join(' · ')) + '</div>' : '') +
+    '<div class="acts"><button data-r="1" class="' + (r === 1 ? 'on-up' : '') + '" title="mehr davon">👍</button><button data-r="-1" class="' + (r === -1 ? 'on-down' : '') + '" title="nicht mehr">👎</button>' +
+    '<button data-more="1" title="mehr">⋯</button></div></article>';
+}
+function renderToday() {
+  const ed = viewEd || todayEd() || db.eds.filter(e => e.date === ymd(Date.now())).pop();
+  $('m-date').textContent = fmtDay(ed ? ed.date : ymd(Date.now()));
+  $('m-ed').textContent = ed ? (ed.by === 'claude' ? 'Ausgabe von Claude' : 'Ausgabe ' + new Date(ed.at).toTimeString().slice(0, 5)) : '';
+  if (!ed) {
+    $('paper').innerHTML = '<div class="empty">Noch keine Ausgabe für heute.<br><button class="primary" id="btn-first" style="margin-top:14px">Zeitung holen</button></div>';
+    $('btn-first').onclick = () => refresh(true);
+    return;
+  }
+  const items = ed.ids.map(id => itemById(id, ed)).filter(Boolean);
+  let h = '', lastTopic = null, n = 0;
+  const order = db.topics.map(t => t.id);
+  items.sort((a, b) => (order.indexOf(a.topic) + 99) % 99 - (order.indexOf(b.topic) + 99) % 99);
+  items.forEach(it => {
+    if (it.topic !== lastTopic) { const tp = topicById(it.topic) || { name: it.topic }; h += '<h2 class="ressort">' + esc(tp.surprise ? 'Zum Schluss' : tp.name) + '</h2>'; lastTopic = it.topic; }
+    h += articleHtml(it, ed, n++ === 0);
+  });
+  const left = (ed.more || []).filter(id => ed.ids.indexOf(id) < 0).length;
+  h += '<div class="end"><b>Das war\'s für heute.</b><div class="muted small" style="margin-top:4px">' + items.length + ' Meldungen' + (viewEd ? '' : ' · gerade eben gelesen statt endlos gescrollt') + '</div></div>';
+  if (!viewEd && ed.by !== 'claude') h += '<div class="row">' + (left ? '<button class="grow ghost" id="btn-more">Nachschlag (' + Math.min(5, left) + ')</button>' : '') + '<button class="grow ghost" id="btn-refresh">Aktualisieren</button></div>' +
+    '<button class="block ghost small" id="btn-rebuild" style="margin-top:8px">Ausgabe neu zusammenstellen</button>';
+  if (viewEd) h += '<button class="block ghost" id="btn-back">Zurück zu heute</button>';
+  $('paper').innerHTML = h;
+  if ($('btn-more')) $('btn-more').onclick = () => { addMore(ed, 5); renderToday(); };
+  if ($('btn-refresh')) $('btn-refresh').onclick = () => refresh(false);
+  if ($('btn-rebuild')) $('btn-rebuild').onclick = () => { makeEdition(); renderToday(); toast('Neu zusammengestellt'); };
+  if ($('btn-back')) $('btn-back').onclick = () => { viewEd = null; tab('today'); };
+  document.querySelectorAll('#paper .art').forEach(el => {
+    const it = itemById(el.dataset.id, ed); if (!it) return;
+    el.querySelectorAll('[data-r]').forEach(b => b.onclick = () => react(it, +b.dataset.r, ed));
+    el.querySelector('[data-more]').onclick = () => itemMenu(it, ed);
+  });
+}
+function react(it, dir, ed) {
+  const prev = db.react[it.id] || 0;
+  if (prev) learn(db.w, it, -prev);          // alte Wertung zuruecknehmen
+  if (prev === dir) delete db.react[it.id]; else { db.react[it.id] = dir; learn(db.w, it, dir); }
+  saveAll(); renderToday();
+  if (prev !== dir) toast(dir > 0 ? 'Gemerkt: mehr davon' : 'Gemerkt: weniger davon');
+}
+function itemMenu(it, ed) {
+  const src = db.sources.find(s => s.id === it.src);
+  openModal('<h3>' + esc(it.t) + '</h3>' +
+    (it.l ? '<button class="block primary" id="mm-open">Artikel öffnen</button>' : '') +
+    '<button class="block ghost" id="mm-fundus">In Fundus merken / teilen</button>' +
+    (src ? '<button class="block ghost" id="mm-mute">Quelle „' + esc(src.name) + '“ stumm schalten</button>' : '') +
+    '<button class="block ghost" id="mm-x">Schließen</button>');
+  if ($('mm-open')) $('mm-open').onclick = () => { closeModal(); openLink(it.l); };
+  $('mm-fundus').onclick = () => { closeModal(); shareText(it.t + (it.s ? '\n\n' + it.s : '') + (it.l ? '\n\n' + it.l : '')); };
+  if ($('mm-mute')) $('mm-mute').onclick = () => { src.on = false; saveAll(); closeModal(); toast(src.name + ' ist stumm (unter Themen wieder an)'); };
+  $('mm-x').onclick = closeModal;
+}
+function openLink(u) { const a = document.createElement('a'); a.href = u; a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); }
+function shareText(t) {
+  if (bridge && bridge.shareText) { bridge.shareText(t); return; }
+  if (navigator.share) { navigator.share({ text: t }).catch(() => {}); return; }
+  copyText(t);
+}
+function copyText(t) {
+  if (bridge && bridge.copyText) { bridge.copyText(t); toast('Kopiert'); return; }
+  (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Kopiert'), () => { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); toast('Kopiert'); } catch (e) {} ta.remove(); });
+}
+
+// ---------------------------------------------------------------------
+// Themen, Gelerntes, Einstellungen
+// ---------------------------------------------------------------------
+function renderTopics() {
+  $('topics').innerHTML = db.topics.map((t, i) => {
+    const srcs = db.sources.filter(s => s.topic === t.id);
+    const w = db.w.topic[t.id] || 0;
+    return '<div class="topic" data-t="' + t.id + '"><div class="row"><b class="grow">' + esc(t.name) + (t.off ? ' <span class="muted small">(aus)</span>' : '') + '</b>' +
+      '<div class="wt"><button class="small" data-w="-1">−</button><b>' + (w > 0 ? '+' : '') + w.toFixed(1) + '</b><button class="small" data-w="1">+</button></div></div>' +
+      (t.boost && t.boost.length ? '<div class="muted small">Stichworte: ' + esc(t.boost.join(', ')) + '</div>' : '') +
+      '<details><summary class="muted small">' + srcs.length + ' Quellen</summary>' + srcs.map(s => {
+        const hl = db.health[s.id];
+        return '<label class="src"><input type="checkbox" data-src="' + s.id + '"' + (s.on ? ' checked' : '') + '><span class="grow">' + esc(s.name) + (s.need ? ' <span class="muted small">(gefiltert)</span>' : '') +
+          (hl && !hl.ok ? '<div class="err">nicht erreichbar: ' + esc(hl.err) + '</div>' : '') + '</span></label>';
+      }).join('') + '<div class="row" style="margin-top:6px"><button class="small ghost" data-addsrc="1">+ Quelle (Feed-Adresse)</button>' +
+      '<button class="small ghost" data-edit="1">Bearbeiten</button>' + (i > 0 ? '<button class="small ghost" data-up="1">↑</button>' : '') + '</div></details></div>';
+  }).join('');
+  document.querySelectorAll('#topics .topic').forEach(el => {
+    const t = topicById(el.dataset.t);
+    el.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { db.w.topic[t.id] = clamp(Math.round(((db.w.topic[t.id] || 0) + 0.5 * b.dataset.w) * 10) / 10, -3, 3); saveAll(); renderTopics(); });
+    el.querySelectorAll('[data-src]').forEach(c => c.onchange = () => { db.sources.find(s => s.id === c.dataset.src).on = c.checked; saveAll(); });
+    el.querySelector('[data-addsrc]').onclick = () => addSourceDialog(t);
+    el.querySelector('[data-edit]').onclick = () => topicDialog(t);
+    const up = el.querySelector('[data-up]'); if (up) up.onclick = () => { const i = db.topics.indexOf(t); db.topics.splice(i, 1); db.topics.splice(i - 1, 0, t); saveAll(); renderTopics(); };
+  });
+  const top = (o, sign) => Object.entries(o).filter(([, v]) => sign * v > 0).sort((a, b) => sign * (b[1] - a[1])).slice(0, 14);
+  const pos = top(db.w.word, 1), neg = top(db.w.word, -1), sp = top(db.w.source, 1).concat(top(db.w.source, -1));
+  $('learned').innerHTML = (pos.length || neg.length || sp.length ? '' : '<div class="muted small">Noch nichts – bewerte ein paar Meldungen mit 👍 oder 👎.</div>') +
+    (pos.length ? '<div class="small"><b>Mehr davon</b></div><div class="chips">' + pos.map(([k, v]) => '<span data-word="' + esc(k) + '">' + esc(k) + ' +' + v.toFixed(1) + ' ✕</span>').join('') + '</div>' : '') +
+    (neg.length ? '<div class="small" style="margin-top:8px"><b>Weniger davon</b></div><div class="chips">' + neg.map(([k, v]) => '<span class="neg" data-word="' + esc(k) + '">' + esc(k) + ' ' + v.toFixed(1) + ' ✕</span>').join('') + '</div>' : '') +
+    (sp.length ? '<div class="small" style="margin-top:8px"><b>Quellen</b></div><div class="chips">' + sp.map(([k, v]) => '<span class="' + (v < 0 ? 'neg' : '') + '">' + esc((db.sources.find(s => s.id === k) || { name: k }).name) + ' ' + (v > 0 ? '+' : '') + v.toFixed(1) + '</span>').join('') + '</div>' : '') +
+    '<div class="muted small" style="margin-top:8px">Alles Gelernte verblasst langsam (3 % pro Tag). ✕ vergisst ein Stichwort.</div>';
+  document.querySelectorAll('#learned [data-word]').forEach(el => el.onclick = () => { delete db.w.word[el.dataset.word]; saveAll(); renderTopics(); });
+  const s = db.settings;
+  $('settings').innerHTML = '<div class="row"><span class="grow">Meldungen pro Ausgabe</span><select id="st-size" style="width:90px">' + [8, 10, 12, 15, 20].map(v => '<option' + (v === s.size ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></div>' +
+    '<div class="row" style="margin-top:8px"><span class="grow">Höchstens je Thema</span><select id="st-per" style="width:90px">' + [2, 3, 4, 5].map(v => '<option' + (v === s.perTopic ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></div>' +
+    '<div class="row" style="margin-top:8px"><span class="grow">Aussehen</span><select id="st-theme" style="width:130px">' + [['auto', 'wie System'], ['light', 'Papier'], ['dark', 'Nacht']].map(([v, l]) => '<option value="' + v + '"' + (v === s.theme ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></div>' +
+    '<button class="block ghost small" id="st-reset" style="margin-top:14px">Gelerntes zurücksetzen</button>';
+  $('st-size').onchange = e => { s.size = +e.target.value; saveAll(); };
+  $('st-per').onchange = e => { s.perTopic = +e.target.value; saveAll(); };
+  $('st-theme').onchange = e => { s.theme = e.target.value; saveAll(); applyTheme(); };
+  $('st-reset').onclick = () => { if (confirm('Alles Gelernte (Daumen, Stichworte, Quellen-Vorlieben) vergessen?')) { db.w = { topic: {}, source: {}, word: {}, decayed: Date.now() }; db.react = {}; saveAll(); renderTopics(); } };
+}
+function topicDialog(t) {
+  const isNew = !t;
+  t = t || { id: 't' + Date.now().toString(36), name: '', boost: [] };
+  openModal('<h3>' + (isNew ? 'Neues Thema' : 'Thema bearbeiten') + '</h3><label class="small muted">Name</label><input id="td-name" value="' + esc(t.name) + '">' +
+    '<label class="small muted" style="display:block;margin-top:10px">Stichworte (mit Komma) – bringen Meldungen nach oben</label><input id="td-boost" value="' + esc((t.boost || []).join(', ')) + '">' +
+    '<div class="muted small" style="margin-top:6px">' + (isNew ? 'Danach unter dem Thema Quellen hinzufügen (Feed-Adresse).' : '') + '</div>' +
+    '<button class="block primary" id="td-save">Speichern</button>' + (isNew ? '' : '<button class="block ghost" id="td-off">' + (t.off ? 'Thema wieder an' : 'Thema ausschalten') + '</button>') + '<button class="block ghost" id="td-x">Abbrechen</button>');
+  $('td-save').onclick = () => {
+    const name = $('td-name').value.trim(); if (!name) return;
+    t.name = name; t.boost = $('td-boost').value.split(',').map(x => x.trim()).filter(Boolean);
+    if (isNew) db.topics.splice(db.topics.findIndex(x => x.surprise), 0, t);
+    saveAll(); closeModal(); renderTopics();
+  };
+  if ($('td-off')) $('td-off').onclick = () => { t.off = !t.off; saveAll(); closeModal(); renderTopics(); };
+  $('td-x').onclick = closeModal;
+}
+function addSourceDialog(t) {
+  openModal('<h3>Quelle für „' + esc(t.name) + '“</h3><label class="small muted">Feed-Adresse (RSS oder Atom, https://…)</label><input id="sd-url" placeholder="https://www.beispiel.de/feed/">' +
+    '<label class="small muted" style="display:block;margin-top:10px">Name</label><input id="sd-name">' +
+    '<label class="small muted" style="display:block;margin-top:10px">Nur Meldungen mit diesen Wörtern (optional, Komma)</label><input id="sd-need">' +
+    '<div class="muted small" id="sd-msg" style="margin-top:6px"></div><button class="block primary" id="sd-save">Prüfen und hinzufügen</button><button class="block ghost" id="sd-x">Abbrechen</button>');
+  $('sd-save').onclick = async () => {
+    const url = $('sd-url').value.trim(); if (!/^https:\/\//.test(url)) { $('sd-msg').textContent = 'Bitte eine https-Adresse.'; return; }
+    $('sd-msg').textContent = 'Prüfe …';
+    try {
+      const list = parseFeed(await getText(url)); if (!list || !list.length) throw new Error('kein lesbarer Feed');
+      const need = $('sd-need').value.split(',').map(x => x.trim()).filter(Boolean);
+      db.sources.push({ id: 's' + Date.now().toString(36), name: $('sd-name').value.trim() || new URL(url).hostname.replace(/^www\./, ''), url, topic: t.id, need: need.length ? need : null, on: true });
+      saveAll(); closeModal(); renderTopics(); toast(list.length + ' Meldungen gefunden – ab der nächsten Ausgabe dabei');
+    } catch (e) { $('sd-msg').textContent = 'Geht nicht: ' + e.message; }
+  };
+  $('sd-x').onclick = closeModal;
+}
+$('btn-add-topic').onclick = () => topicDialog(null);
+
+// ---------------------------------------------------------------------
+// Archiv und Claude
+// ---------------------------------------------------------------------
+function renderArchive() {
+  const eds = db.eds.slice().reverse();
+  $('archive').innerHTML = eds.length ? '<div class="card">' + eds.map((e, i) => '<div class="row" style="padding:8px 0;border-top:' + (i ? '1px solid var(--line)' : 'none') + '"><span class="grow">' + fmtDay(e.date) +
+    '<div class="muted small">' + (e.by === 'claude' ? 'von Claude · ' : '') + e.ids.length + ' Meldungen</div></span><button class="small" data-ed="' + i + '">Lesen</button></div>').join('') + '</div>'
+    : '<div class="empty">Noch keine Ausgaben.</div>';
+  document.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => { viewEd = eds[+b.dataset.ed]; tab('today'); });
+}
+$('cl-import').onclick = () => {
+  const r = parseClaude($('cl-in').value, db.topics, Date.now());
+  if (r.error) { toast(r.error); return; }
+  const ed = { date: ymd(Date.now()), at: Date.now(), ids: r.items.map(i => i.id), more: [], meta: {}, by: 'claude', claude: r.items };
+  db.eds.push(ed); db.eds = db.eds.slice(-60); saveAll();
+  $('cl-in').value = ''; viewEd = ed; tab('today'); toast(r.items.length + ' Meldungen von Claude');
+};
+$('cl-copy').onclick = () => shareText(profileText());
+
+// ---------------------------------------------------------------------
+// Rahmen: Tabs, Modal, Toast, Theme
+// ---------------------------------------------------------------------
+// Zurueck-Geste: das Template ruft webView.goBack(), also eigene History-Eintraege
+let navDepth = 0, modalPushed = false, ignorePop = false;
+window.addEventListener('popstate', () => {
+  if (ignorePop) { ignorePop = false; return; }
+  navDepth = Math.max(0, navDepth - 1);
+  if (modalPushed) { modalPushed = false; closeModal(true); return; }
+  viewEd = null; tab('today', true);
+});
+function tab(name, fromPop) {
+  if (!fromPop) {
+    if (name !== 'today' && navDepth === 0) { history.pushState({ mb: 1 }, ''); navDepth = 1; }
+    else if (name === 'today' && !viewEd && navDepth > 0) { history.back(); return; }
+  }
+  document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === 's-' + name));
+  document.querySelectorAll('nav#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
+  if (name === 'today') renderToday(); if (name === 'topics') renderTopics(); if (name === 'archive') renderArchive();
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll('nav#tabs button').forEach(b => b.onclick = () => { if (b.dataset.tab === 'today') viewEd = null; tab(b.dataset.tab); });
+function openModal(html) { $('modal-sheet').innerHTML = html; $('modal').classList.add('on'); if (!modalPushed) { history.pushState({ mbm: 1 }, ''); modalPushed = true; } }
+function closeModal(fromPop) {
+  $('modal').classList.remove('on'); $('modal-sheet').innerHTML = '';
+  if (!fromPop && modalPushed) { modalPushed = false; ignorePop = true; history.back(); }
+}
+$('modal').onclick = e => { if (e.target.id === 'modal') closeModal(); };
+let toastT = 0;
+function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 2200); }
+function applyTheme() {
+  const t = db.settings.theme === 'auto' ? (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : db.settings.theme;
+  document.documentElement.dataset.theme = t;
+}
+if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+
+// ---------------------------------------------------------------------
+// Selbsttest: ?debug=1 oder window.mbTests()
+// ---------------------------------------------------------------------
+window.mbTests = function () {
+  const r = []; const t = (name, got, want) => r.push((got === want ? 'OK  ' : 'FAIL') + ' ' + name + ': ' + got + (got === want ? '' : ' (erwartet ' + want + ')'));
+  const rss = '<?xml version="1.0"?><rss><channel><title>X</title><item><title>KI &amp; Recht: OpenAI verklagt</title><link>https://a.de/1</link><description><![CDATA[<p>Erster Satz hier. Zweiter Satz da. Dritter Satz nicht.</p>]]></description><pubDate>Mon, 07 Dec 2026 10:00:00 GMT</pubDate></item><item><title>Ohne Link</title></item></channel></rss>';
+  const p = parseFeed(rss);
+  t('RSS: eine Meldung mit Link', p.length, 1);
+  t('RSS: Titel entschluesselt', p[0].t, 'KI & Recht: OpenAI verklagt');
+  t('RSS: zwei Saetze', p[0].s, 'Erster Satz hier. Zweiter Satz da.');
+  t('RSS: Datum', p[0].d, Date.parse('Mon, 07 Dec 2026 10:00:00 GMT'));
+  const atom = '<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Atom-Titel</title><link rel="alternate" href="https://b.de/2"/><updated>2026-12-07T09:00:00Z</updated><summary>Kurz.</summary></entry></feed>';
+  t('Atom: Link aus href', parseFeed(atom)[0].l, 'https://b.de/2');
+  const rdf = '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="http://purl.org/rss/1.0/" xmlns:dc="http://purl.org/dc/elements/1.1/"><item><title>RDF</title><link>https://c.de/3</link><dc:date>2026-12-07T08:00:00+01:00</dc:date></item></rdf:RDF>';
+  t('RDF (tz): Datum aus dc:date', parseFeed(rdf)[0].d, Date.parse('2026-12-07T08:00:00+01:00'));
+  t('Wort: KI nicht in Kino', hasWord('Neues im Kino', 'KI'), false);
+  t('Wort: KI im Titel', hasWord('Wie KI den Alltag veraendert', 'KI'), true);
+  t('Wort: Umlaute egal', hasWord('Würzburg Baskets gewinnen', 'Wuerzburg'), true);
+  t('Wort: Wortgruppe', hasWord('Der MSCI World steigt', 'MSCI World'), true);
+  t('Filter NBA: Franz Wagner', NBA_GERMANS.some(w => hasWord('Magic star Franz Wagner scores 30', w)), true);
+  t('Filter NBA: ohne Deutsche', NBA_GERMANS.some(w => hasWord('Lakers beat Celtics behind LeBron', w)), false);
+  const now = Date.parse('2026-12-07T12:00:00Z');
+  const A = { id: 'a', t: 'Nvidia übertrifft Erwartungen beim Quartalsumsatz deutlich', s: '', src: 's1', topic: 'boerse', d: now - 2 * H };
+  const B = { id: 'b', t: 'Quartalsumsatz: Nvidia übertrifft Erwartungen deutlich', s: 'Längerer Text hier.', src: 's2', topic: 'boerse', d: now - 3 * H };
+  const C = { id: 'c', t: 'FC Bayern gewinnt gegen Dortmund', s: '', src: 's3', topic: 'bayern', d: now - 1 * H };
+  const cl = clusterItems([A, B, C]);
+  t('Doppelte: zwei Gruppen', cl.length, 2);
+  t('Doppelte: laengere Zusammenfassung gewinnt', cl[0].best.id, 'b');
+  const W = { topic: {}, source: {}, word: {} };
+  learn(W, C, 1);
+  t('Lernen: Thema +0,3', W.topic.bayern, 0.3);
+  t('Lernen: Wort bayern +0,2', W.word.bayern, 0.2);
+  learn(W, C, -1);
+  t('Lernen: zuruecknehmen = 0', W.topic.bayern, undefined);
+  const W2 = { topic: { boerse: 1 }, source: {}, word: {} };
+  t('Punkte: Vorliebe hebt', scoreItem(A, W2, SEED_TOPICS, now, 0).s > scoreItem(A, { topic: {}, source: {}, word: {} }, SEED_TOPICS, now, 0).s, true);
+  t('Punkte: aelter = weniger', scoreItem(Object.assign({}, A, { d: now - 30 * H }), W, SEED_TOPICS, now, 0).s < scoreItem(A, W, SEED_TOPICS, now, 0).s, true);
+  t('Punkte: Stichwort Nvidia zaehlt', scoreItem(A, W, SEED_TOPICS, now, 0).why.indexOf('Nvidia') >= 0, true);
+  const Wd = { topic: { ki: 1 }, source: {}, word: {}, decayed: now - 10 * D };
+  decay(Wd, now);
+  t('Verblassen: 10 Tage -> 0,74', Wd.topic.ki, 0.74);
+  // Ausgabe
+  const many = [];
+  for (let i = 0; i < 8; i++) many.push({ id: 'k' + i, t: 'KI Meldung Nummer ' + i + ' Thema' + i + ' Inhalt' + i, s: '', src: 'x', topic: 'ki', d: now - i * H });
+  many.push({ id: 'w1', t: 'Würzburg baut Straßenbahn Linie sechs', s: '', src: 'y', topic: 'wuerzburg', d: now - 5 * H });
+  many.push({ id: 's1', t: 'Bundestag beschliesst Haushalt', s: '', src: 'z', topic: 'welt', d: now - 2 * H });
+  many.push({ id: 'old', t: 'Alte Meldung von vorgestern hier', s: '', src: 'x', topic: 'ki', d: now - 50 * H });
+  const ed = buildEdition(many, { topic: {}, source: {}, word: {} }, SEED_TOPICS, { now, size: 12, perTopic: 3, maxAgeH: 36, podcastAgeD: 10 });
+  t('Ausgabe: hoechstens 3 je Thema', ed.ids.filter(id => id[0] === 'k').length, 3);
+  t('Ausgabe: Wuerzburg dabei', ed.ids.indexOf('w1') >= 0, true);
+  t('Ausgabe: Ueberraschung dabei', ed.ids.indexOf('s1') >= 0, true);
+  t('Ausgabe: zu alt fehlt', ed.ids.indexOf('old') < 0 && ed.more.indexOf('old') < 0, true);
+  t('Ausgabe: Rest als Nachschlag', ed.more.length, 5);
+  const ed2 = buildEdition(many, { topic: {}, source: {}, word: {} }, SEED_TOPICS, { now, size: 12, perTopic: 3, maxAgeH: 36, podcastAgeD: 10, shown: { k0: 1 }, react: { k1: -1 } });
+  t('Ausgabe: gezeigt und 👎 kommen nicht wieder', ed2.ids.indexOf('k0') < 0 && ed2.ids.indexOf('k1') < 0, true);
+  // Claude
+  const cj = 'Hier: MORGENBLATT-JSON-START {"title":"T","items":[{"topic":"FC Bayern","title":"Sieg","summary":"Eins. Zwei. Drei.","source":"kicker","link":"https://k.de/1"},{"title":""}]} MORGENBLATT-JSON-ENDE';
+  const pc = parseClaude(cj, SEED_TOPICS, now);
+  t('Claude: eine Meldung', pc.items.length, 1);
+  t('Claude: Thema ueber Namen', pc.items[0].topic, 'bayern');
+  t('Claude: Quelle', pc.items[0].srcName, 'kicker');
+  t('Claude: kaputt -> Fehler', !!parseClaude('kein json', SEED_TOPICS, now).error, true);
+  t('Link ohne Protokoll wird https', parseFeed('<rss><channel><item><title>A</title><link>//w.de/1</link></item></channel></rss>')[0].l, 'https://w.de/1');
+  t('Beiwerk rutscht nach unten', scoreItem({ t: 'Adventskalender Tag 7', topic: 'wuerzburg', d: 1 }, { topic: {}, source: {}, word: {} }, SEED_TOPICS, 1).s < scoreItem({ t: 'Neue Brücke', topic: 'wuerzburg', d: 1 }, { topic: {}, source: {}, word: {} }, SEED_TOPICS, 1).s, true);
+  t('XML mit HTML-Entity (&uuml;)', (parseFeed('<rss><channel><item><title>W&uuml;rzburg</title><link>https://w.de/1</link></item></channel></rss>') || [{}])[0].t, 'Würzburg');
+  t('Kurzfassung: The-post-Zeile weg', twoSentences('Satz eins. The post X appeared first on Y.'), 'Satz eins.');
+  const fails = r.filter(x => x.indexOf('FAIL') === 0).length;
+  console.log(r.join('\n') + '\n' + (r.length - fails) + '/' + r.length + ' OK');
+  return r;
+};
+
+// ---------------------------------------------------------------------
+// Start
+// ---------------------------------------------------------------------
+applyTheme();
+if (/[?&]debug=1/.test(location.search)) window.mbTests();
+renderToday();
+// Morgens automatisch: noch keine Ausgabe von heute -> holen (ab 4 Uhr)
+if (!todayEd() && new Date().getHours() >= 4 && (bridge || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) && !/[?&]nofetch=1/.test(location.search)) refresh(true);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !todayEd() && !busy && (bridge || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) refresh(true); });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,75 @@
+# Morgenblatt
+
+Eine persönliche Morgenzeitung für Android: jeden Morgen eine feste Ausgabe
+mit allem, was dich wirklich interessiert, statt endlos zu scrollen. Die
+Meldungen kommen aus RSS-Feeds; was dir gefällt, lernt die App aus 👍/👎.
+Alles bleibt auf dem Gerät, es gibt keinen Server, kein Konto und keine
+Cloud-KI.
+
+## So funktioniert's
+
+- **Ausgabe**: Beim ersten Öffnen am Tag (ab 4 Uhr) holt die App alle Feeds
+  und stellt eine Ausgabe zusammen. Jede Rubrik bekommt zuerst ihre beste
+  Meldung, dann wird bis zur gewählten Größe aufgefüllt. Am Ende steht
+  „Zum Schluss“ als Überraschung aus einer Rubrik außerhalb deiner Themen.
+- **Bewertung**: Grundwert, plus Rubrik-Gewicht, Quelle, gelernte
+  Titelwörter, Stichwort-Treffer der Rubrik und Mehrfach-Quellen, minus Alter
+  (Podcasts altern langsamer). Beiwerk wie Rätsel, Galerien und Promi-Klatsch
+  rutscht nach unten. Unter jeder Meldung steht „weil: …“.
+- **Lernen**: 👍/👎 verschiebt Rubrik (±0,3), Quelle (±0,15) und die ersten
+  Titelwörter (±0,2), begrenzt auf ±3. Alles verblasst um 3 % pro Tag.
+- **Claude**: Im Claude-Tab den Auftrag kopieren und an Claude geben. Die
+  Antwort zwischen `MORGENBLATT-JSON-START` und `MORGENBLATT-JSON-ENDE`
+  einfügen, dann erscheint sie als Ausgabe „von Claude“.
+
+## Quellen (Start)
+
+Von Hand geprüft am 2026-12-07. „Filter“ heißt, dass nur Meldungen mit
+diesen Wörtern genommen werden.
+
+| Rubrik | Quelle | Feed | Filter |
+|---|---|---|---|
+| KI | The Decoder | https://the-decoder.de/feed/ | |
+| KI | heise KI | https://www.heise.de/thema/Kuenstliche-Intelligenz.xml | |
+| KI | t3n KI | https://t3n.de/tag/kuenstliche-intelligenz/rss.xml | |
+| KI | The Verge AI | https://www.theverge.com/rss/ai-artificial-intelligence/index.xml | |
+| KI | TechCrunch AI | https://techcrunch.com/category/artificial-intelligence/feed/ | |
+| Börse & ETF | tagesschau Wirtschaft | https://www.tagesschau.de/wirtschaft/index~rss2.xml | |
+| Börse & ETF | FAZ Finanzen | https://www.faz.net/rss/aktuell/finanzen/ | |
+| Börse & ETF | Handelsblatt Finanzen | https://www.handelsblatt.com/contentexport/feed/finanzen | |
+| Börse & ETF | finanzen.net | https://www.finanzen.net/rss/news | |
+| Börse & ETF | n-tv Wirtschaft | https://www.n-tv.de/wirtschaft/rss | |
+| Börse & ETF | CNBC | https://www.cnbc.com/id/100003114/device/rss/rss.html | |
+| Krypto | BTC-ECHO | https://www.btc-echo.de/feed/ | |
+| Krypto | Cointelegraph | https://cointelegraph.com/rss | |
+| Krypto | Decrypt | https://decrypt.co/feed | |
+| FC Bayern | kicker FC Bayern | https://newsfeed.kicker.de/team/fc-bayern-muenchen | |
+| FC Bayern | tz FC Bayern | https://www.tz.de/sport/fc-bayern/rssfeed.rdf | |
+| FC Bayern | FCBinside | https://fcbinside.de/feed/ | |
+| Würzburg Baskets | Main-Post Lokalsport | https://www.mainpost.de/wuerzburg/sport/rss | Baskets, Basketball |
+| Würzburg Baskets | Main-Post Sport | https://www.mainpost.de/sport/rss | Baskets |
+| NBA | ESPN NBA | https://www.espn.com/espn/rss/nba/news | deutsche Spieler |
+| NBA | CBS NBA | https://www.cbssports.com/rss/headlines/nba/ | deutsche Spieler |
+| Würzburg | Main-Post Würzburg | https://www.mainpost.de/wuerzburg/rss | |
+| Würzburg | Main-Post Stadt Würzburg | https://www.mainpost.de/wuerzburg/stadtwuerzburg/rss | |
+| Würzburg | Stadt Würzburg | https://www.wuerzburg.de/rss | |
+| Würzburg | Würzburg erleben | https://wuerzburgerleben.de/feed/ | |
+| Longevity | Lifespan.io | https://www.lifespan.io/feed/ | |
+| Longevity | Fight Aging! | https://www.fightaging.org/feed/ | |
+| Longevity | Huberman Lab (Podcast) | https://feeds.megaphone.fm/hubermanlab | |
+| Longevity | FoundMyFitness (Rhonda Patrick) | https://podcast.foundmyfitness.com/rss.xml | |
+| Überraschung | tagesschau | https://www.tagesschau.de/index~rss2.xml | |
+
+Deutsche NBA-Spieler (Filter): Schröder, Franz und Moritz Wagner, Theis,
+Kleber, da Silva, Hukporti, Bonga, Voigtmann.
+
+**Nicht verfügbar oder bewusst weggelassen**: Bergtheim hat keinen eigenen
+Feed und kommt über das Stichwort in den Main-Post-Feeds. Würzburg Baskets,
+BR24 Unterfranken, NBA.com, sport1 und zeit.de bieten keinen erreichbaren
+Feed. Google- und YouTube-Feeds sind ausgeschlossen, damit keine Daten an
+Google gehen. X kostet Geld.
+
+## Daten
+
+`localStorage`, Schlüssel `morgenblatt.{topics,sources,items,editions,weights,reactions,settings,health}.v1`.
+Meldungen werden nach 10 Tagen bzw. ab 2500 Stück aufgeräumt.
