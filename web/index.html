@@ -283,7 +283,7 @@ function stripHtml(s) {
 }
 /** Hoechstens zwei Saetze, hoechstens ~260 Zeichen. */
 function twoSentences(s) {
-  s = stripHtml(s).replace(/\s*(Weiterlesen|Read more|mehr lesen|The post .* appeared first on .*)\s*\.*$/i, '').trim();
+  s = stripHtml(s).replace(/\s*(Weiterlesen|Read more|mehr lesen|The post .* appeared first on .*)\s*\.*$/i, '').replace(/^(Description|Beschreibung)\s+(?=[A-ZÄÖÜ])/, '').trim();
   const parts = s.match(/[^.!?]+[.!?]+["“”»]?(\s|$)/g) || [s];
   let out = '';
   for (const p of parts) { if (out && (out + p).length > 260) break; out += p; if (out.split(/[.!?]["“”»]?\s/).length > 2) break; }
@@ -1015,6 +1015,7 @@ window.mbTests = function () {
   t('Artikeltext: Absaetze aus article', articleText('<html><body><nav><p>' + 'Navigation '.repeat(10) + '</p></nav><article><p>' + 'Erster echter Absatz mit Inhalt. '.repeat(3) + '</p><p>kurz</p></article></body></html>').indexOf('Erster echter') === 0, true);
   t('Artikeltext: Navigation weg', articleText('<nav><p>' + 'Menue Punkt '.repeat(10) + '</p></nav>'), '');
   t('Kurzfassung: The-post-Zeile weg', twoSentences('Satz eins. The post X appeared first on Y.'), 'Satz eins.');
+  t('Kurzfassung: Description-Vorsatz weg', twoSentences('Description NASA rover drilled.'), 'NASA rover drilled.');
   const fails = r.filter(x => x.indexOf('FAIL') === 0).length;
   console.log(r.join('\n') + '\n' + (r.length - fails) + '/' + r.length + ' OK');
   return r;
