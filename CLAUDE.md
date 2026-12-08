@@ -24,7 +24,7 @@ APK bauen über den Wrapper (Brücke `MbAndroid`, Schalter `-Online`):
 
 ```powershell
 cd "D:\claude code projects\morgenblatt"
-.\build.ps1 -VersionName "2.0" -VersionCode 4 -Release   # signiert -> dist\morgenblatt-<v>.apk
+.\build.ps1 -VersionName "2.1" -VersionCode 5 -Release   # signiert -> dist\morgenblatt-<v>.apk
 ```
 
 Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
@@ -58,6 +58,14 @@ Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
   (7-Uhr-Alarm, Vorab-Abruf nach `cacheDir/prefetch`, Benachrichtigung),
   `MbAi` (Gemini Nano über ML Kit, Rückrufe `mbAi`/`mbAiStatus`).
   Nano und Benachrichtigung lassen sich nur auf dem Gerät testen.
+- Zahlen des Morgens (2.1): `fetchNumbers` läuft parallel zu `fetchAll`; Parser
+  `parseYahoo`, `parseCoingecko`, `bayernGames`, `nbaLine`, `basketsLine` sind rein
+  und getestet. NBA-Spieler über ESPN-IDs in `NBA_IDS` (bei Wechseln/neuen Deutschen
+  per ESPN-Suche nachtragen). Speicher `morgenblatt.numbers.v1`.
+- Briefing `makeBrief` (Nano, `ed.brief`), Verfolgen `followMatch`/`db.follow`,
+  Fortsetzung `prevStory` (in `buildEdition` über `opt.prevItems`), Lesetexte
+  `texts`/`prefetchTexts` (`morgenblatt.texts.v1`, nur die letzten 2 Ausgaben),
+  Abschluss `doneHtml`/`watchDone`/`readStreak`.
 - Zurück-Geste: das Template ruft `webView.goBack()`, die App legt deshalb
   eigene `history.pushState`-Einträge für Tabs und Dialoge an.
 - Links öffnen per `<a href>` im externen Browser (Template:
@@ -70,3 +78,4 @@ Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
 3. Claude-Ausgabe einfügen, Auftrag/Profil exportieren (1.0)
 4. 7-Uhr-Morgenausgabe mit Vorab-Abruf, „In Fundus merken“, Gemini-Nano-
    Kurzfassungen, 3 adaptive Überraschungen, Wochenrückblick (2.0)
+5. Zahlen des Morgens, Nano-Briefing, Fortsetzung/Verfolgen, Lesemodus, Du bist durch (2.1)

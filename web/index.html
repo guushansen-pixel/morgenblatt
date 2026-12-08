@@ -110,6 +110,17 @@ html[data-theme="dark"] .tag.cont { background: #1E2C48; color: #9DB8EE; } html[
 .tag.claude { background: #D97757; }
 .tag.new { background: var(--good); color: #fff; }
 .end { text-align: center; padding: 24px 0 8px; font-family: var(--serif); }
+.done { background: var(--card); border-radius: 18px; box-shadow: var(--shadow); padding: 18px 16px; margin: 18px 0 10px; text-align: center; }
+.done .big { font-family: var(--serif); font-size: 24px; font-weight: 700; }
+.done .stats { display: flex; justify-content: center; gap: 18px; margin: 12px 0 6px; }
+.done .stats div { min-width: 64px; } .done .stats b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+.done .stats span { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.reader h2 { font-family: var(--serif); font-size: 24px; line-height: 1.25; margin: 4px 0 6px; }
+.reader .rmeta { font-size: 12px; color: var(--muted); margin-bottom: 12px; }
+.reader img { width: 100%; border-radius: 12px; margin-bottom: 12px; }
+.reader .rtxt p { font-family: var(--serif); font-size: 18px; line-height: 1.6; margin: 0 0 14px; }
+#modal > div.rd { max-height: 95vh; }
+.acts .rd-ok { color: var(--good); }
 .end b { font-size: 18px; }
 
 /* Themen */
@@ -203,7 +214,7 @@ nav#tabs button.on { color: var(--acc); font-weight: 700; background: var(--chip
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const K = { topics: 'morgenblatt.topics.v1', sources: 'morgenblatt.sources.v1', items: 'morgenblatt.items.v1', eds: 'morgenblatt.editions.v1',
-  w: 'morgenblatt.weights.v1', react: 'morgenblatt.reactions.v1', set: 'morgenblatt.settings.v1', health: 'morgenblatt.health.v1', nums: 'morgenblatt.numbers.v1', follow: 'morgenblatt.follow.v1' };
+  w: 'morgenblatt.weights.v1', react: 'morgenblatt.reactions.v1', set: 'morgenblatt.settings.v1', health: 'morgenblatt.health.v1', nums: 'morgenblatt.numbers.v1', follow: 'morgenblatt.follow.v1', texts: 'morgenblatt.texts.v1' };
 function load(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
 let storeFailed = false;
 function store(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { storeFailed = true; } }
@@ -716,6 +727,7 @@ async function refresh(rebuild) {
         : r.added + (r.added === 1 ? ' neue Meldung' : ' neue Meldungen') + (ed.prevAt ? ', ' + (nNew ? (r.added === 1 ? 'in der Ausgabe (grün „Neu“)' : nNew + ' davon in der Ausgabe (grün „Neu“)') : 'keine wichtiger als die Ausgabe') : '')) + (r.pre ? ' · ' + r.pre + ' schon morgens geholt' : '') + (r.paid ? ' · ' + r.paid + ' hinter Bezahlschranke weggelassen' : '') + (r.ok < r.total ? ' · Details unter Themen' : '');
   } catch (e) { st.textContent = 'Abruf fehlgeschlagen: ' + e.message; }
   busy = false; viewEd = null; renderToday();
+  prefetchTexts(todayEd());
 }
 /** Nachschlag: die naechsten n aus dem Rest (oder nach Aktualisieren: neue, die besser sind als der Durchschnitt). */
 function addMore(ed, n, onlyNew) {
@@ -749,7 +761,7 @@ function articleHtml(it, ed, lead, secLead) {
     '<div class="meta">' + esc(srcName(it)) + ' · ' + ago(it.d || it.f) + (it.pod ? ' · 🎧 Podcast' : '') + (also.length ? ' · auch bei ' + esc(also.slice(0, 3).join(', ')) : '') + '</div>' +
     (m.why && m.why.length ? '<div class="why">weil: ' + esc(m.why.join(' · ')) + '</div>' : '') +
     '<div class="acts"><button data-r="1" class="' + (r === 1 ? 'on-up' : '') + '" title="mehr davon">👍</button><button data-r="ok" class="okb' + (r === 'ok' ? ' on-ok' : '') + '" title="passt so – weder mehr noch weniger">ok</button><button data-r="-1" class="' + (r === -1 ? 'on-down' : '') + '" title="nicht mehr">👎</button>' +
-    '<span class="sp"></span>' + (it.l && !it.sum && Nano.ready() ? '<button data-sum="1" class="fu" title="Kurzfassung auf dem Gerät">✨ Kurz</button>' : '') +
+    '<span class="sp"></span>' + (it.l && !it.pod ? '<button data-read="1" class="fu' + (texts[it.id] && texts[it.id].x ? ' rd-ok' : '') + '" title="Lesen in der App">📖</button>' : '') + (it.l && !it.sum && Nano.ready() ? '<button data-sum="1" class="fu" title="Kurzfassung auf dem Gerät">✨ Kurz</button>' : '') +
     '<button data-fu="1" class="fu" title="In Fundus merken">🔖</button><button data-more="1" title="mehr">⋯</button></div></article>';
 }
 function renderToday() {
@@ -787,7 +799,8 @@ function renderToday() {
     h += articleHtml(it, ed, n++ === 0, first);
   });
   const left = (ed.more || []).filter(id => ed.ids.indexOf(id) < 0).length;
-  h += '<div class="end"><b>Das war\'s für heute.</b><div class="muted small" style="margin-top:4px">' + items.length + ' Meldungen' + (viewEd ? '' : ' · gerade eben gelesen statt endlos gescrollt') + '</div></div>';
+  if (viewEd || ed.by === 'claude') h += '<div class="end"><b>Das war\'s.</b><div class="muted small" style="margin-top:4px">' + items.length + ' Meldungen</div></div>';
+  else h += doneHtml(ed, items);
   if (!viewEd && ed.by !== 'claude') h += '<div class="row">' + (left ? '<button class="grow ghost" id="btn-more">Nachschlag (' + Math.min(5, left) + ')</button>' : '') + '<button class="grow ghost" id="btn-refresh">Aktualisieren</button></div>' +
     '<button class="block ghost small" id="btn-rebuild" style="margin-top:8px">Andere Auswahl (ohne schon Gezeigtes)</button>';
   if (viewEd) h += '<button class="block ghost" id="btn-back">Zurück zu heute</button>';
@@ -801,15 +814,52 @@ function renderToday() {
   };
   if ($('btn-back')) $('btn-back').onclick = () => { viewEd = null; tab('today'); };
   if ($('btn-week')) $('btn-week').onclick = () => tab('archive');
+  watchDone(ed);
   document.querySelectorAll('#paper [data-jump]').forEach(b => b.onclick = e => { e.preventDefault(); const t = $(b.dataset.jump); if (t) window.scrollTo({ top: t.getBoundingClientRect().top + window.scrollY - 12, behavior: 'smooth' }); });
   document.querySelectorAll('#paper .art').forEach(el => {
     const it = itemById(el.dataset.id, ed); if (!it) return;
     const fu = el.querySelector('[data-fu]'); if (fu) fu.onclick = () => toFundus(it);
     const sm = el.querySelector('[data-sum]'); if (sm) sm.onclick = () => summarize(it, sm);
+    const rb = el.querySelector('[data-read]'); if (rb) rb.onclick = () => openReader(it);
     el.querySelectorAll('[data-r]').forEach(b => b.onclick = () => react(it, b.dataset.r === 'ok' ? 'ok' : +b.dataset.r, ed));
     el.querySelector('[data-more]').onclick = () => itemMenu(it, ed);
   });
 }
+// ---------------------------------------------------------------------
+// "Du bist durch" (seit 2.1): Ende der Ausgabe mit Lesezeit, Serie und naechster Ausgabe
+// ---------------------------------------------------------------------
+let openedAt = Date.now();
+/** Tage in Folge, an denen eine Ausgabe zu Ende gelesen wurde (bis heute oder gestern). Rein. */
+function readStreak(eds, today) {
+  const days = {}; eds.forEach(e => { if (e.done) days[e.date] = 1; });
+  let n = 0; const d = new Date(today + 'T12:00:00');
+  if (!days[today]) d.setDate(d.getDate() - 1);
+  while (days[ymd(d.getTime())]) { n++; d.setDate(d.getDate() - 1); }
+  return n;
+}
+function doneHtml(ed, items) {
+  const s = db.settings, rated = items.filter(it => db.react[it.id] != null).length, read = items.filter(it => it.readAt && it.readAt > ed.at - H).length;
+  const mins = ed.done ? Math.max(1, Math.round(ed.readMs / 60000)) : 0, streak = readStreak(db.eds, ed.date);
+  const next = s.morning ? 'morgen ' + String(s.mHour).padStart(2, '0') + ':' + String(s.mMin).padStart(2, '0') : 'morgen früh';
+  return '<div class="done" id="done-card"><div class="big">' + (ed.done ? '✓ Du bist durch.' : 'Das war\'s für heute.') + '</div>' +
+    '<div class="muted small" style="margin-top:4px">' + (ed.done ? 'Gelesen statt endlos gescrollt.' : 'Ganz unten angekommen = durch.') + '</div>' +
+    '<div class="stats"><div><b>' + items.length + '</b><span>Meldungen</span></div>' + (ed.done ? '<div><b>' + mins + '</b><span>' + (mins === 1 ? 'Minute' : 'Minuten') + '</span></div>' : '') +
+    '<div><b>' + streak + '</b><span>' + (streak === 1 ? 'Tag' : 'Tage') + ' in Folge</span></div>' + (rated || read ? '<div><b>' + (read || rated) + '</b><span>' + (read ? 'gelesen' : 'bewertet') + '</span></div>' : '') + '</div>' +
+    '<div class="muted small">Nächste Ausgabe ' + next + '. Bis dahin ist hier nichts mehr zu tun.</div></div>';
+}
+let doneObs = null;
+function watchDone(ed) {
+  if (doneObs) { doneObs.disconnect(); doneObs = null; }
+  const el = $('done-card'); if (!el || ed.done || !window.IntersectionObserver) return;
+  doneObs = new IntersectionObserver(es => {
+    if (!es.some(e => e.isIntersecting) || ed.done) return;
+    ed.done = Date.now(); ed.readMs = Math.min(60 * 60000, Math.max(60000, Date.now() - Math.max(openedAt, ed.at)));
+    saveAll(); doneObs.disconnect(); doneObs = null;
+    const fresh = $('done-card'); if (fresh) { const items = ed.ids.map(id => itemById(id, ed)).filter(Boolean); fresh.outerHTML = doneHtml(ed, items); }
+  }, { threshold: 0.6 });
+  el && doneObs.observe(el);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) openedAt = Date.now(); });
 /** Zahlwert einer Wertung: 1 / -1, 'ok' (neutral) und nichts = 0. */
 const rv = v => (v === 1 || v === -1 ? v : 0);
 function react(it, dir, ed) {
@@ -822,13 +872,15 @@ function react(it, dir, ed) {
 function itemMenu(it, ed) {
   const src = db.sources.find(s => s.id === it.src);
   openModal('<h3>' + esc(it.t) + '</h3>' +
-    (it.l ? '<button class="block primary" id="mm-open">Artikel öffnen</button>' : '') +
+    (it.l && !it.pod ? '<button class="block primary" id="mm-read">In der App lesen</button>' : '') +
+    (it.l ? '<button class="block ghost" id="mm-open">Im Browser öffnen</button>' : '') +
     '<button class="block ghost" id="mm-follow">' + (followMatch(it.t, db.follow) ? 'Geschichte nicht mehr verfolgen' : 'Geschichte verfolgen (bleibt oben, bis nichts Neues mehr kommt)') + '</button>' +
     '<button class="block ghost" id="mm-fundus">In Fundus merken</button>' +
     '<button class="block ghost" id="mm-share">Teilen …</button>' +
     (src ? '<button class="block ghost" id="mm-mute">Quelle „' + esc(src.name) + '“ stumm schalten</button>' : '') +
     '<button class="block ghost" id="mm-x">Schließen</button>');
   if ($('mm-open')) $('mm-open').onclick = () => { closeModal(); openLink(it.l); };
+  if ($('mm-read')) $('mm-read').onclick = () => { closeModal(); openReader(it); };
   $('mm-fundus').onclick = () => { closeModal(); toFundus(it); };
   $('mm-follow').onclick = () => {
     const f = followMatch(it.t, db.follow);
@@ -870,19 +922,19 @@ window.mbAiStatus = function (st) {
   if ($('s-topics').classList.contains('active')) renderTopics();
 };
 /** Haupttext einer Artikelseite (rein bis auf DOMParser): Absaetze aus article/main, ohne Navigation und Kaesten. */
-function articleText(html) {
+function articleText(html, max) {
   const doc = new DOMParser().parseFromString(String(html || ''), 'text/html');
   doc.querySelectorAll('script,style,noscript,nav,header,footer,aside,form,figure,iframe,button,[class*="teaser"],[class*="related"],[class*="comment"]').forEach(e => e.remove());
   const grab = root => [].slice.call(root.querySelectorAll('p')).map(p => p.textContent.replace(/\s+/g, ' ').trim()).filter(t => t.length > 60);
   const root = doc.querySelector('article') || doc.querySelector('main') || doc.body;
   let ps = root ? grab(root) : [];
   if (ps.join(' ').length < 400 && doc.body && root !== doc.body) ps = grab(doc.body);
-  return ps.join('\n').slice(0, 6000);
+  return ps.join('\n').slice(0, max || 6000);
 }
 async function summarize(it, btn) {
   if (btn) { btn.classList.add('busy'); btn.textContent = '✨ lese …'; }
   try {
-    const txt = articleText(await getText(it.l));
+    const txt = texts[it.id] && texts[it.id].x ? texts[it.id].x.slice(0, 6000) : articleText(await getText(it.l));
     if (txt.length < 400) throw new Error('Kein frei lesbarer Text (Bezahlschranke?)');
     if (btn) btn.textContent = '✨ fasse …';
     const out = String(await Nano.prompt('Fasse den folgenden Nachrichtenartikel in genau drei kurzen Sätzen auf Deutsch zusammen. Nur was im Text steht, keine Einleitung, keine Aufzählungszeichen.\n\nTitel: ' + it.t + '\n\nArtikel:\n' + txt.slice(0, 4000))).trim();
@@ -911,6 +963,45 @@ async function makeBrief(ed, items) {
   } catch (e) { briefFailed[ed.at] = 1; }
   delete briefRunning[ed.at];
   if ($('s-today').classList.contains('active') && !viewEd) { const y = window.scrollY; renderToday(); window.scrollTo(0, y); }
+}
+// ---------------------------------------------------------------------
+// Lesemodus (seit 2.1): Artikeltext gleich nach der Ausgabe vorab holen, dann auch im Funkloch lesbar
+// ---------------------------------------------------------------------
+const texts = load(K.texts, {});   // {itemId: {at, x: Text mit \n zwischen Absaetzen}} nur fuer die letzten Ausgaben
+let textsRunning = false;
+async function prefetchTexts(ed) {
+  if (textsRunning || !ed) return; textsRunning = true;
+  const keep = {}; db.eds.slice(-2).forEach(e => e.ids.forEach(id => { keep[id] = 1; }));
+  Object.keys(texts).forEach(id => { if (!keep[id]) delete texts[id]; });
+  const todo = ed.ids.map(id => itemById(id, ed)).filter(it => it && it.l && !it.pod && !texts[it.id]);
+  async function worker() {
+    while (todo.length) {
+      const it = todo.shift();
+      try { const x = articleText(await getText(it.l), 20000); texts[it.id] = { at: Date.now(), x: x.length >= 400 ? x : '' }; } catch (e) { /* spaeter nochmal */ }
+    }
+  }
+  await Promise.all([0, 1, 2].map(worker));
+  store(K.texts, texts); textsRunning = false;
+  if ($('s-today').classList.contains('active') && !viewEd) document.querySelectorAll('#paper .art').forEach(el => { const b = el.querySelector('[data-read]'); const t = texts[el.dataset.id]; if (b) b.classList.toggle('rd-ok', !!(t && t.x)); });
+}
+async function openReader(it) {
+  let t = texts[it.id];
+  if (!t || !t.x) {
+    toast('Lade Artikel …');
+    try { const x = articleText(await getText(it.l), 20000); t = texts[it.id] = { at: Date.now(), x: x.length >= 400 ? x : '' }; store(K.texts, texts); } catch (e) { t = null; }
+  }
+  if (!t || !t.x) { toast('Kein frei lesbarer Text – öffne im Browser'); openLink(it.l); return; }
+  const min = Math.max(1, Math.round(t.x.split(/\s+/).length / 220));
+  openModal('<div class="reader"><h2>' + esc(it.t) + '</h2><div class="rmeta">' + esc(srcName(it)) + ' · ' + ago(it.d || it.f) + ' · ca. ' + min + ' Min Lesezeit</div>' +
+    (it.img ? '<img src="' + esc(it.img) + '" alt="" referrerpolicy="no-referrer" onerror="this.remove()">' : '') +
+    (it.sum ? '<div class="sum"><b>Kurzfassung (Gemini Nano)</b>' + esc(it.sum) + '</div>' : '') +
+    '<div class="rtxt">' + t.x.split('\n').map(p => '<p>' + esc(p) + '</p>').join('') + '</div>' +
+    '<div class="muted small" style="margin:6px 0 12px">Text von ' + esc(srcName(it)) + ', automatisch aus der Seite gelesen; Bilder, Tabellen und Kästen fehlen.</div>' +
+    '<button class="block primary" id="rd-web">Original im Browser öffnen</button><button class="block ghost" id="rd-x" style="margin-top:8px">Schließen</button></div>');
+  $('modal-sheet').classList.add('rd'); $('modal-sheet').scrollTop = 0;
+  $('rd-web').onclick = () => { closeModal(); openLink(it.l); };
+  $('rd-x').onclick = () => closeModal();
+  it.readAt = Date.now(); saveAll();
 }
 function openLink(u) { const a = document.createElement('a'); a.href = u; a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); }
 function shareText(t) {
@@ -1098,7 +1189,7 @@ function tab(name, fromPop) {
   window.scrollTo(0, 0);
 }
 document.querySelectorAll('nav#tabs button').forEach(b => b.onclick = () => { if (b.dataset.tab === 'today') viewEd = null; tab(b.dataset.tab); });
-function openModal(html) { $('modal-sheet').innerHTML = html; $('modal').classList.add('on'); if (!modalPushed) { history.pushState({ mbm: 1 }, ''); modalPushed = true; } }
+function openModal(html) { $('modal-sheet').classList.remove('rd'); $('modal-sheet').innerHTML = html; $('modal').classList.add('on'); if (!modalPushed) { history.pushState({ mbm: 1 }, ''); modalPushed = true; } }
 function closeModal(fromPop) {
   $('modal').classList.remove('on'); $('modal-sheet').innerHTML = '';
   if (!fromPop && modalPushed) { modalPushed = false; ignorePop = true; history.back(); }
@@ -1239,6 +1330,10 @@ window.mbTests = function () {
   t('Fortsetzung: nicht bei Fremdem', fe.meta.x2.prev, undefined);
   const bp = briefPrompt([{ id: 'p1', t: 'Titel eins', s: 'Text', topic: 'ki' }, { id: 'p2', t: 'Überraschung', topic: 'welt' }], { p1: { s: 3 } }, { g: [{ res: '2:1', txt: 'BL gegen X' }] });
   t('Briefing: Meldung drin, Ueberraschung nicht', bp.indexOf('- [KI] Titel eins: Text') > 0 && bp.indexOf('Überraschung\n') < 0 && bp.indexOf('2:1 BL gegen X') > 0, true);
+  t('Serie: drei Tage bis heute', readStreak([{ date: '2026-12-06', done: 1 }, { date: '2026-12-07', done: 1 }, { date: '2026-12-08', done: 1 }, { date: '2026-12-04', done: 1 }], '2026-12-08'), 3);
+  t('Serie: heute noch offen zaehlt bis gestern', readStreak([{ date: '2026-12-07', done: 1 }, { date: '2026-12-08' }], '2026-12-08'), 1);
+  t('Serie: Luecke', readStreak([{ date: '2026-12-05', done: 1 }], '2026-12-08'), 0);
+  t('Artikeltext: Laenge einstellbar', articleText('<article><p>' + 'Langer Absatz mit Inhalt und noch mehr Inhalt hier. '.repeat(300) + '</p></article>', 20000).length > 6000, true);
   t('Baskets: Uhrzeit ist kein Ergebnis', basketsLine([{ topic: 'baskets', t: 'Anwurf 20:30 Uhr', d: nb }], nb), null);
   const fails = r.filter(x => x.indexOf('FAIL') === 0).length;
   console.log(r.join('\n') + '\n' + (r.length - fails) + '/' + r.length + ' OK');
@@ -1267,6 +1362,7 @@ if (/[?&]debug=1/.test(location.search)) window.mbTests();
 renderToday();
 // Morgens automatisch: noch keine Ausgabe von heute -> holen (ab 4 Uhr)
 if (!todayEd() && new Date().getHours() >= 4 && (bridge || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) && !/[?&]nofetch=1/.test(location.search)) refresh(true);
+else if (todayEd() && (bridge || /^(localhost|127.0.0.1)$/.test(location.hostname))) prefetchTexts(todayEd());   // Lesetexte nachholen (2.1)
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !todayEd() && !busy && (bridge || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) refresh(true); });
 })();
 </script>

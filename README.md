@@ -20,6 +20,22 @@ Cloud-KI.
   zusammen (nur in der App, wenn das Modell bereitsteht).
 - **Merken**: 🔖 schickt die Meldung direkt an Fundus.
 - **Wochenrückblick**: im Archiv, teilbar als Text.
+- **Zahlen des Morgens** (2.1): Kurse (MSCI World, DAX, Nasdaq 100, BTC, ETH), FC Bayern,
+  die Deutschen in der NBA, Baskets.
+- **Heute wichtig** (2.1): Briefing von Gemini Nano über die ganze Ausgabe.
+- **Fortsetzung / Verfolgen** (2.1): Geschichten über mehrere Tage, ⋯ → „Geschichte verfolgen“.
+- **Lesemodus** (2.1): 📖 liest den Artikel in der App, Texte werden vorab geholt.
+- **Du bist durch** (2.1): Abschlusskarte mit Lesezeit und Tagen in Folge.
+
+### Zahlen-Quellen (2.1, kostenlos, ohne Schlüssel)
+
+| Was | Quelle |
+|---|---|
+| MSCI World (EUNL.DE), DAX, Nasdaq 100 | query1.finance.yahoo.com/v8/finance/chart |
+| Bitcoin, Ethereum (EUR) | api.coingecko.com/api/v3/simple/price |
+| FC Bayern | api.openligadb.de/getmatchesbyteam/Bayern/1/1 |
+| NBA-Deutsche | site.web.api.espn.com/…/athletes/<id>/gamelog (IDs in `NBA_IDS`) |
+| Baskets | Schlagzeilen der Rubrik mit Spielstand (BBL-API braucht Anmeldung) |
 - **Bewertung**: Grundwert, plus Rubrik-Gewicht, Quelle, gelernte
   Titelwörter, Stichwort-Treffer der Rubrik und Mehrfach-Quellen, minus Alter
   (Podcasts altern langsamer). Beiwerk wie Rätsel, Galerien und Promi-Klatsch

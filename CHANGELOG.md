@@ -1,5 +1,25 @@
 # Changelog
 
+## 2.1 (2026-12-08)
+
+- **Zahlen des Morgens** ganz oben: MSCI World, DAX, Nasdaq 100 (Yahoo), Bitcoin und
+  Ethereum (CoinGecko) mit Tagesveränderung; FC Bayern (OpenLigaDB: Ergebnis mit
+  Torschützen, laufendes und nächstes Spiel, nur Männer); die Deutschen in der NBA
+  (ESPN-Spielprotokoll: Punkte, Rebounds, Assists, Minuten); Baskets aus der jüngsten
+  Main-Post-Schlagzeile mit Spielstand (keine freie Ergebnis-Schnittstelle). Abschaltbar
+  unter Themen; die Adressen holt auch der 7-Uhr-Vorababruf.
+- **Heute wichtig**: Gemini Nano schreibt beim Öffnen ein Briefing in vier bis fünf
+  Sätzen aus den Meldungen der Ausgabe, auf dem Gerät.
+- **Geschichten verfolgen**: „Fortsetzung“ markiert Meldungen, deren Geschichte in den
+  letzten vier Tagen schon in der Ausgabe stand (mit „vorher: …“). Im ⋯-Menü
+  „Geschichte verfolgen“: passende Meldungen bekommen Vorrang und die Marke „Verfolgt“,
+  bis zehn Tage nichts Neues kommt. Liste unter Themen.
+- **Lesemodus** 📖: Nach dem Abruf holt die App die Artikeltexte der Ausgabe vorab
+  (📖 wird grün), dann sind sie auch im Funkloch lesbar. Text in großer Schrift, Original
+  per Knopf. Die Kurzfassung nutzt den vorab geholten Text.
+- **Du bist durch**: Am Ende eine Karte mit Meldungen, Lesezeit, Tagen in Folge und der
+  nächsten Ausgabe, sobald man unten angekommen ist.
+
 ## 2.0 (2026-12-08)
 
 - **Morgenausgabe um 7 Uhr** (Zeit einstellbar): das Handy holt die Feeds vorab im
