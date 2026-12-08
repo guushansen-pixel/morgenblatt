@@ -621,7 +621,9 @@ function renderToday() {
   if (!viewEd && new Date().getDay() === 0) h += '<div class="weekhint"><span class="grow"><b>Dein Wochenrückblick</b><div class="muted small">Was dir diese Woche gefallen hat</div></span><button class="small" id="btn-week">Ansehen</button></div>';
   // Auf einen Blick: die fuenf wichtigsten nach Punkten (ohne Ueberraschungen)
   const meta = ed.meta || {};
-  const glance = items.filter(it => !(topicById(it.topic) || {}).surprise).slice().sort((a, b) => ((meta[b.id] || {}).s || 0) - ((meta[a.id] || {}).s || 0)).slice(0, 5);
+  const byScore = items.filter(it => !(topicById(it.topic) || {}).surprise).slice().sort((a, b) => ((meta[b.id] || {}).s || 0) - ((meta[a.id] || {}).s || 0));
+  const glance = [], gTop = {};   // je Rubrik nur die staerkste, damit der Blick breit bleibt
+  byScore.forEach(it => { if (glance.length < 5 && !gTop[it.topic]) { glance.push(it); gTop[it.topic] = 1; } });
   if (items.length >= 6 && glance.length) h += '<div class="glance"><h4>Auf einen Blick</h4>' + glance.map(it => '<a href="#a-' + it.id + '" data-jump="a-' + it.id + '"><span>' + esc(secName(it)) + '</span><b class="grow" style="font-weight:600">' + esc(it.t) + '</b></a>').join('') + '</div>';
   const secs = []; items.forEach(it => { if (secs.indexOf(it.topic) < 0) secs.push(it.topic); });
   if (secs.length > 2) h += '<div class="secnav">' + secs.map(id => '<button data-jump="s-' + id + '">' + esc(secName({ topic: id })) + '</button>').join('') + '</div>';

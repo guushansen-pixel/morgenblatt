@@ -24,7 +24,7 @@ APK bauen über den Wrapper (Brücke `MbAndroid`, Schalter `-Online`):
 
 ```powershell
 cd "D:\claude code projects\morgenblatt"
-.\build.ps1 -VersionName "1.0" -VersionCode 1 -Release   # signiert -> dist\morgenblatt-<v>.apk
+.\build.ps1 -VersionName "2.0" -VersionCode 4 -Release   # signiert -> dist\morgenblatt-<v>.apk
 ```
 
 Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
@@ -50,7 +50,14 @@ Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
 - `makeEdition(mode)`: fresh / refresh (Aktualisieren, Marke „Neu“ über `prevAt`) /
   other (Andere Auswahl, heute Gezeigtes in `seen` bleibt draußen).
 - `buildEdition`: je Rubrik erst die beste Meldung, dann auffüllen bis
-  `perTopic`, dann ein Überraschungs-Slot; der Rest ist „Nachschlag“.
+  `perTopic` (höchstens `PER_SOURCE` = 2 je Quelle), dann `surpriseCount()`
+  Überraschungen aus verschiedenen Quellen; der Rest ist „Nachschlag“.
+- Neue Seed-Quellen: `SEED_VER` erhöhen, `migrate()` ergänzt fehlende.
+- Native Klassen in `android-src/` (vom Wrapper kopiert): `MbBridge`
+  (Abruf, Teilen, Fundus, Vorab-Cache `prefetched`), `MbMorning`
+  (7-Uhr-Alarm, Vorab-Abruf nach `cacheDir/prefetch`, Benachrichtigung),
+  `MbAi` (Gemini Nano über ML Kit, Rückrufe `mbAi`/`mbAiStatus`).
+  Nano und Benachrichtigung lassen sich nur auf dem Gerät testen.
 - Zurück-Geste: das Template ruft `webView.goBack()`, die App legt deshalb
   eigene `history.pushState`-Einträge für Tabs und Dialoge an.
 - Links öffnen per `<a href>` im externen Browser (Template:
@@ -61,5 +68,5 @@ Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
 1. Feeds, Rubriken, Morgenausgabe (1.0)
 2. Daumen-Lernen (1.0)
 3. Claude-Ausgabe einfügen, Auftrag/Profil exportieren (1.0)
-4. Offen: 7-Uhr-Benachrichtigung mit Vorab-Abruf (Muster: Breathe-Well-
-   Erinnerung), „In Fundus merken“ direkt, Gemini-Nano-Kurzfassungen.
+4. 7-Uhr-Morgenausgabe mit Vorab-Abruf, „In Fundus merken“, Gemini-Nano-
+   Kurzfassungen, 3 adaptive Überraschungen, Wochenrückblick (2.0)

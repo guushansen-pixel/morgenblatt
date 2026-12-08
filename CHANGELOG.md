@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.0 (2026-12-08)
+
+- **Morgenausgabe um 7 Uhr** (Zeit einstellbar): das Handy holt die Feeds vorab im
+  Hintergrund und meldet „Dein Morgenblatt ist da“ mit den ersten Schlagzeilen. Beim
+  Öffnen ist die Zeitung sofort fertig („X schon morgens geholt“). Native Teile:
+  `MbMorning` (AlarmManager, Neustart-fest), Berechtigung für Benachrichtigungen.
+- **In Fundus merken**: 🔖 schickt Titel und Link direkt an Fundus, sonst Teilen-Menü.
+- **Kurzfassungen mit Gemini Nano** auf dem Gerät („✨ Kurz“, drei Sätze auf Deutsch),
+  nichts verlässt das Handy. Status und Modell-Download unter Themen.
+- **Überraschungen**: standardmäßig 3 statt 1, einstellbar 0–5, passen sich an die
+  Daumen für „Zum Schluss“ an. Fünf neue Quellen dafür: Spektrum.de, scinexx, Quarks,
+  tagesschau Ausland, NASA. Jede Überraschung aus einer anderen Quelle.
+- **Wochenrückblick** im Archiv (👍/ok/👎, gelesene Tage, Lieblingsthemen) mit
+  „Als Text teilen“; sonntags ein Hinweis in der Ausgabe.
+- **Aufbau**: „Auf einen Blick“ oben (die stärkste Meldung je Rubrik), Rubrik-Sprungleiste,
+  Bild zur ersten Meldung jeder Rubrik, höchstens 2 Meldungen pro Quelle und Rubrik.
+- Fix: numerische HTML-Entities (`&#8211;`) wurden nicht repariert.
+
 ## 1.2 (2026-12-07)
 
 - Aktualisieren stellt die Ausgabe neu zusammen: neue Meldungen kommen hinein,

@@ -11,7 +11,15 @@ Cloud-KI.
 - **Ausgabe**: Beim ersten Öffnen am Tag (ab 4 Uhr) holt die App alle Feeds
   und stellt eine Ausgabe zusammen. Jede Rubrik bekommt zuerst ihre beste
   Meldung, dann wird bis zur gewählten Größe aufgefüllt. Am Ende steht
-  „Zum Schluss“ als Überraschung aus einer Rubrik außerhalb deiner Themen.
+  „Zum Schluss“ mit Überraschungen außerhalb deiner Themen (Standard 3,
+  einstellbar 0–5, passt sich an die Daumen an). Oben steht „Auf einen Blick“
+  mit der stärksten Meldung je Rubrik, darunter eine Sprungleiste.
+- **Morgenausgabe**: Um 7 Uhr (einstellbar) holt das Handy die Feeds vorab und
+  meldet sich mit den ersten Schlagzeilen.
+- **Kurzfassung**: „✨ Kurz“ fasst einen Artikel mit Gemini Nano auf dem Gerät
+  zusammen (nur in der App, wenn das Modell bereitsteht).
+- **Merken**: 🔖 schickt die Meldung direkt an Fundus.
+- **Wochenrückblick**: im Archiv, teilbar als Text.
 - **Bewertung**: Grundwert, plus Rubrik-Gewicht, Quelle, gelernte
   Titelwörter, Stichwort-Treffer der Rubrik und Mehrfach-Quellen, minus Alter
   (Podcasts altern langsamer). Beiwerk wie Rätsel, Galerien und Promi-Klatsch
@@ -24,7 +32,7 @@ Cloud-KI.
 
 ## Quellen (Start)
 
-Von Hand geprüft am 2026-12-07. „Filter“ heißt, dass nur Meldungen mit
+Von Hand geprüft am 2026-12-07, die Überraschungsquellen ab Spektrum am 2026-12-08. „Filter“ heißt, dass nur Meldungen mit
 diesen Wörtern genommen werden.
 
 | Rubrik | Quelle | Feed | Filter |
@@ -59,6 +67,11 @@ diesen Wörtern genommen werden.
 | Longevity | Huberman Lab (Podcast) | https://feeds.megaphone.fm/hubermanlab | |
 | Longevity | FoundMyFitness (Rhonda Patrick) | https://podcast.foundmyfitness.com/rss.xml | |
 | Überraschung | tagesschau | https://www.tagesschau.de/index~rss2.xml | |
+| Überraschung | Spektrum.de | https://www.spektrum.de/alias/rss/spektrum-de-rss-feed/996406 | |
+| Überraschung | scinexx | https://www.scinexx.de/feed/ | |
+| Überraschung | Quarks | https://www.quarks.de/feed/ | |
+| Überraschung | tagesschau Ausland | https://www.tagesschau.de/ausland/index~rss2.xml | |
+| Überraschung | NASA | https://www.nasa.gov/feed/ | |
 
 Deutsche NBA-Spieler (Filter): Schröder, Franz und Moritz Wagner, Theis,
 Kleber, da Silva, Hukporti, Bonga, Voigtmann.
