@@ -99,6 +99,9 @@ html[data-theme="dark"] .tag.cont { background: #1E2C48; color: #9DB8EE; } html[
 .secnav::-webkit-scrollbar { display: none; }
 .secnav button { flex: 0 0 auto; padding: 5px 11px; font-size: 12px; border-radius: 999px; }
 .weekhint { display: flex; align-items: center; gap: 10px; background: var(--card); border-radius: 16px; padding: 12px 14px; box-shadow: var(--shadow); margin: 6px 0; }
+.story { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; }
+.story .st-h { font-family: var(--serif); font-weight: 700; font-size: 16px; line-height: 1.3; margin-bottom: 4px; }
+.story ol { padding-left: 18px; margin: 6px 0 8px; } .story li { margin: 3px 0; }
 .wk li { margin: 4px 0; } .wk ul { padding-left: 18px; margin: 6px 0; }
 .wk .big { font-family: var(--serif); font-size: 22px; font-weight: 700; }
 .art .acts button.on-up { background: rgba(46,156,99,0.18); box-shadow: inset 0 0 0 1px var(--good); }
@@ -214,7 +217,7 @@ nav#tabs button.on { color: var(--acc); font-weight: 700; background: var(--chip
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const K = { topics: 'morgenblatt.topics.v1', sources: 'morgenblatt.sources.v1', items: 'morgenblatt.items.v1', eds: 'morgenblatt.editions.v1',
-  w: 'morgenblatt.weights.v1', react: 'morgenblatt.reactions.v1', set: 'morgenblatt.settings.v1', health: 'morgenblatt.health.v1', nums: 'morgenblatt.numbers.v1', follow: 'morgenblatt.follow.v1', texts: 'morgenblatt.texts.v1' };
+  w: 'morgenblatt.weights.v1', react: 'morgenblatt.reactions.v1', set: 'morgenblatt.settings.v1', health: 'morgenblatt.health.v1', nums: 'morgenblatt.numbers.v1', follow: 'morgenblatt.follow.v1', texts: 'morgenblatt.texts.v1', sig: 'morgenblatt.signals.v1' };
 function load(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
 let storeFailed = false;
 function store(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { storeFailed = true; } }
@@ -292,10 +295,11 @@ const db = {
   react: load(K.react, {}),          // {itemId: 1|-1}
   settings: Object.assign({}, DEFAULT_SETTINGS, load(K.set, {})),
   health: load(K.health, {}),        // {sourceId: {ok, at, n, err}}
+  sig: load(K.sig, {}),             // stille Signale je Meldung {id: {k: Summe, t: 'roefsx', at}} seit 2.2
   follow: load(K.follow, []),       // verfolgte Geschichten [{id, t, w:[Woerter], at, last}] seit 2.1
   nums: load(K.nums, null),          // {at, q:[{n, v, ch, cur}], g:[{ic, txt, res, cls, l}]} seit 2.1
 };
-function saveAll() { store(K.topics, db.topics); store(K.sources, db.sources); store(K.items, db.items); store(K.eds, db.eds); store(K.w, db.w); store(K.react, db.react); store(K.set, db.settings); store(K.health, db.health); if (db.nums) store(K.nums, db.nums); store(K.follow, db.follow); }
+function saveAll() { store(K.topics, db.topics); store(K.sources, db.sources); store(K.items, db.items); store(K.eds, db.eds); store(K.w, db.w); store(K.react, db.react); store(K.set, db.settings); store(K.health, db.health); if (db.nums) store(K.nums, db.nums); store(K.follow, db.follow); store(K.sig, db.sig); }
 
 // ---------------------------------------------------------------------
 // Text-Werkzeuge (rein)
@@ -434,10 +438,42 @@ function scoreItem(it, W, topics, now, alsoN) {
   return { s, why };
 }
 /** Daumen: Thema, Quelle und Titelwoerter in Richtung dir (+1/-1) verschieben. */
-function learn(W, it, dir) {
-  const add = (o, k, v) => { o[k] = clamp(Math.round(((o[k] || 0) + v) * 100) / 100, -3, 3); if (!o[k]) delete o[k]; };
-  add(W.topic, it.topic, 0.3 * dir); add(W.source, it.src, 0.15 * dir);
-  words(it.t).slice(0, 6).forEach(w => add(W.word, w, 0.2 * dir));
+function learn(W, it, dir, k, noTopic) {
+  const f = k == null ? 1 : k;
+  const add = (o, key, v) => { o[key] = clamp(Math.round(((o[key] || 0) + v) * 100) / 100, -3, 3); if (!o[key]) delete o[key]; };
+  if (!noTopic) add(W.topic, it.topic, 0.3 * dir * f); add(W.source, it.src, 0.15 * dir * f);
+  words(it.t).slice(0, 6).forEach(w => add(W.word, w, 0.2 * dir * f));
+}
+/**
+ * Stilles Lernen (seit 2.2): was du mit einer Meldung tust, zaehlt wie ein Teil-Daumen.
+ * Je Art nur einmal, zusammen hoechstens ein ganzer 👍; mit Daumen-Wertung zaehlt nur der Daumen.
+ */
+const SIG = { r: 0.4, e: 0.3, o: 0.4, s: 0.3, f: 0.6 };   // r Lesemodus, e bis unten gelesen, o Original geoeffnet, s Kurzfassung, f Fundus
+function signalStep(rec, type, hasReact) {
+  if (hasReact || !SIG[type] || (rec && rec.t.indexOf(type) >= 0)) return 0;
+  return Math.round(Math.max(0, Math.min(SIG[type], 1 - (rec ? rec.k : 0))) * 100) / 100;
+}
+function signal(it, type) {
+  if (!it || !it.id) return;
+  const rec = db.sig[it.id], k = signalStep(rec, type, db.react[it.id] != null);
+  if (!k) return;
+  learn(db.w, it, 1, k);
+  db.sig[it.id] = { k: Math.round(((rec ? rec.k : 0) + k) * 100) / 100, t: (rec ? rec.t : '') + type, at: Date.now() };
+  saveAll();
+}
+/** Uebersprungenes: Ausgaben frueherer Tage, die zu Ende gelesen wurden; was dort ohne jede Reaktion blieb, verliert ein wenig (ohne Rubrik-Gewicht bei Ueberraschungen). */
+function settleSkips(today) {
+  let n = 0;
+  db.eds.forEach(e => {
+    if (e.date >= today || !e.done || e.settled || e.by === 'claude') return;
+    e.ids.forEach(id => {
+      if (db.react[id] != null || db.sig[id]) return;
+      const it = db.items.find(i => i.id === id); if (!it) return;
+      learn(db.w, it, -1, 0.1, !!(topicById(it.topic) || {}).surprise); n++;
+    });
+    e.settled = 1;
+  });
+  return n;
 }
 /** Alles Gelernte verblasst langsam (3 % pro Tag), damit alte Launen nicht ewig wirken. */
 function decay(W, now) {
@@ -592,7 +628,27 @@ const OLDB_BAYERN = 'https://api.openligadb.de/getmatchesbyteam/Bayern/1/1';
 // ESPN-Spieler-IDs (am 2026-12-08 ueber die ESPN-Suche ermittelt); Spielprotokoll je Spieler
 const NBA_IDS = [['Schröder', 3032979], ['F. Wagner', 4566434], ['M. Wagner', 3150844], ['da Silva', 4702382], ['Hukporti', 4871141], ['Kleber', 2960236]];
 const gamelogUrl = id => 'https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/athletes/' + id + '/gamelog';
-function numberUrls() { return [CG_URL, OLDB_BAYERN].concat(QUOTES.map(q => yahooUrl(q[1])), NBA_IDS.map(x => gamelogUrl(x[1]))); }
+// Stream-Kalender (eigenes Projekt, GitHub Action 2x taeglich): was heute im deutschen Free-TV oder bei Prime Video laeuft
+const SK_URL = 'https://raw.githubusercontent.com/guushansen-pixel/stream-kalender/main/data/matches.json';
+function tvGames(j, now) {
+  if (!j || !Array.isArray(j.matches)) return [];
+  const ch = j.channels || {}, comps = j.comps || {};
+  const d = new Date(now); const end = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 4).getTime();   // bis 4 Uhr nachts
+  const out = [];
+  j.matches.forEach(m => {
+    const ko = Date.parse(m.ko); if (!(ko > now - 2 * H && ko < end)) return;
+    const free = (m.offers || []).filter(o => o.c === 'DE' && ch[o.ch] && ch[o.ch].access === 'free').map(o => ch[o.ch].name.replace(/ \/ .*$/, ''));
+    const prime = [].concat((m.pay || {}).DE || []).some(x => /prime/i.test(x));
+    if (!free.length && !prime) return;
+    const where = free.length ? free.filter((v, i, a) => a.indexOf(v) === i).slice(0, 2).join(', ') + ' (frei)' : 'Prime Video';
+    const comp = (comps[m.comp] || {}).name || m.comp;
+    const t = new Date(ko), hhmm = String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0');
+    const day = ymd(ko) === ymd(now) ? 'Heute' : 'Nachts';
+    out.push({ at: ko, ic: '📺', res: '', cls: '', txt: day + ' ' + hhmm + ' · ' + comp + ': ' + (m.home + (m.away ? ' – ' + m.away : '')).trim() + ' · ' + where });
+  });
+  return out.sort((a, b) => a.at - b.at).slice(0, 4);
+}
+function numberUrls() { return [CG_URL, OLDB_BAYERN, SK_URL].concat(QUOTES.map(q => yahooUrl(q[1])), NBA_IDS.map(x => gamelogUrl(x[1]))); }
 const fmtNum = (v, d) => Number(v).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
 const fmtPct = ch => (ch > 0 ? '+' : ch < 0 ? '−' : '±') + fmtNum(Math.abs(ch), 1) + ' %';
 const hm = t => { const d = new Date(t); return WD[d.getDay()].slice(0, 2) + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
@@ -654,7 +710,7 @@ async function fetchNumbers(usePre) {
   const now = Date.now(), J = url => getText(url, usePre).then(t => JSON.parse(t));
   // alle Abrufe sofort starten (Vorab-Cache wird danach geleert)
   const pCg = J(CG_URL).catch(() => null), pY = QUOTES.map(q => J(yahooUrl(q[1])).catch(() => null)),
-    pB = J(OLDB_BAYERN).catch(() => null), pN = NBA_IDS.map(x => J(gamelogUrl(x[1])).catch(() => null));
+    pB = J(OLDB_BAYERN).catch(() => null), pT = J(SK_URL).catch(() => null), pN = NBA_IDS.map(x => J(gamelogUrl(x[1])).catch(() => null));
   const old = db.nums || { q: [], g: [] }, q = [], g = [];
   (await Promise.all(pY)).forEach((j, i) => { const r = parseYahoo(j, QUOTES[i][0], QUOTES[i][2]); if (r) q.push(r); });
   parseCoingecko(await pCg).forEach(r => q.push(r));
@@ -664,6 +720,7 @@ async function fetchNumbers(usePre) {
   bayernGames(await pB, now).forEach(x => g.push(x));
   (await Promise.all(pN)).forEach((j, i) => { const r = nbaLine(j, NBA_IDS[i][0], now); if (r) g.push(r); });
   const bk = basketsLine(db.items, now); if (bk) g.push(bk);
+  tvGames(await pT, now).forEach(x => g.push(x));
   db.nums = { at: now, q, g }; store(K.nums, db.nums);
   return db.nums;
 }
@@ -694,6 +751,8 @@ let edMeta = {};
  */
 function makeEdition(mode) {
   decay(db.w, Date.now());
+  settleSkips(ymd(Date.now()));
+  Object.keys(db.sig).forEach(id => { if (Date.now() - db.sig[id].at > 30 * D) delete db.sig[id]; });
   const t = ymd(Date.now()), prev = todayEd();
   let seen = prev ? (prev.seen || []).slice() : [];
   if (mode === 'other' && prev) prev.ids.forEach(id => { if (seen.indexOf(id) < 0) seen.push(id); });
@@ -821,6 +880,7 @@ function renderToday() {
     const fu = el.querySelector('[data-fu]'); if (fu) fu.onclick = () => toFundus(it);
     const sm = el.querySelector('[data-sum]'); if (sm) sm.onclick = () => summarize(it, sm);
     const rb = el.querySelector('[data-read]'); if (rb) rb.onclick = () => openReader(it);
+    const hl = el.querySelector('h3 a'); if (hl) hl.addEventListener('click', () => signal(it, 'o'));
     el.querySelectorAll('[data-r]').forEach(b => b.onclick = () => react(it, b.dataset.r === 'ok' ? 'ok' : +b.dataset.r, ed));
     el.querySelector('[data-more]').onclick = () => itemMenu(it, ed);
   });
@@ -847,6 +907,20 @@ function doneHtml(ed, items) {
     '<div><b>' + streak + '</b><span>' + (streak === 1 ? 'Tag' : 'Tage') + ' in Folge</span></div>' + (rated || read ? '<div><b>' + (read || rated) + '</b><span>' + (read ? 'gelesen' : 'bewertet') + '</span></div>' : '') + '</div>' +
     '<div class="muted small">Nächste Ausgabe ' + next + '. Bis dahin ist hier nichts mehr zu tun.</div></div>';
 }
+/** MORGENBLATT-Zeile fuer den Health-OS-Tagesbericht (rein). */
+function healthText(ed, items, react, sig) {
+  const d = new Date(ed.date + 'T12:00:00'), wd = WD[d.getDay()].slice(0, 2);
+  const read = items.filter(it => sig[it.id] && /[re]/.test(sig[it.id].t)).length, rated = items.filter(it => react[it.id] != null).length;
+  const t0 = new Date(ed.at), at = String(t0.getHours()).padStart(2, '0') + ':' + String(t0.getMinutes()).padStart(2, '0');
+  const min = ed.done ? Math.max(1, Math.round(ed.readMs / 60000)) : 0;
+  const j = { date: ed.date, ausgabe: at, durch: !!ed.done, min, meldungen: items.length, gelesen: read, bewertet: rated };
+  return 'MORGENBLATT ' + ed.date + ' (' + wd + ') | Ausgabe ' + at + ' | ' + (ed.done ? 'durch in ' + min + ' min' : 'nicht zu Ende') + ' | ' + items.length + ' Meldungen | ' + read + ' Artikel gelesen | ' + rated + ' bewertet\n' +
+    'MORGENBLATT-JSON-START\n' + JSON.stringify(j) + '\nMORGENBLATT-JSON-ENDE';
+}
+function sendHealth(ed) {
+  if (!window.HealthOS || !window.HealthOS.send || !ed || ed.by === 'claude' || ed.date !== ymd(Date.now())) return;
+  try { window.HealthOS.send(ed.date, healthText(ed, ed.ids.map(id => itemById(id, ed)).filter(Boolean), db.react, db.sig)); } catch (e) { /* HealthLog fehlt */ }
+}
 let doneObs = null;
 function watchDone(ed) {
   if (doneObs) { doneObs.disconnect(); doneObs = null; }
@@ -854,7 +928,7 @@ function watchDone(ed) {
   doneObs = new IntersectionObserver(es => {
     if (!es.some(e => e.isIntersecting) || ed.done) return;
     ed.done = Date.now(); ed.readMs = Math.min(60 * 60000, Math.max(60000, Date.now() - Math.max(openedAt, ed.at)));
-    saveAll(); doneObs.disconnect(); doneObs = null;
+    saveAll(); doneObs.disconnect(); doneObs = null; sendHealth(ed);
     const fresh = $('done-card'); if (fresh) { const items = ed.ids.map(id => itemById(id, ed)).filter(Boolean); fresh.outerHTML = doneHtml(ed, items); }
   }, { threshold: 0.6 });
   el && doneObs.observe(el);
@@ -896,6 +970,7 @@ function itemMenu(it, ed) {
 function itemText(it) { return it.t + ((it.sum || it.s) ? '\n\n' + (it.sum || it.s) : '') + (it.l ? '\n\n' + it.l : ''); }
 /** Direkt als Karte in Fundus (dessen Teilen-Ziel); ohne Fundus das normale Teilen-Menue. */
 function toFundus(it) {
+  signal(it, 'f');
   if (bridge && bridge.shareToFundus) { bridge.shareToFundus(itemText(it)); return; }
   shareText(itemText(it));
 }
@@ -940,6 +1015,7 @@ async function summarize(it, btn) {
     const out = String(await Nano.prompt('Fasse den folgenden Nachrichtenartikel in genau drei kurzen Sätzen auf Deutsch zusammen. Nur was im Text steht, keine Einleitung, keine Aufzählungszeichen.\n\nTitel: ' + it.t + '\n\nArtikel:\n' + txt.slice(0, 4000))).trim();
     if (!out) throw new Error('Keine Antwort');
     it.sum = out.replace(/^\s*[-*•]\s*/gm, '').replace(/\n+/g, ' ');
+    signal(it, 's');
     saveAll();
   } catch (e) { toast(String(e.message || e)); }
   const y = window.scrollY; renderToday(); window.scrollTo(0, y);
@@ -999,9 +1075,12 @@ async function openReader(it) {
     '<div class="muted small" style="margin:6px 0 12px">Text von ' + esc(srcName(it)) + ', automatisch aus der Seite gelesen; Bilder, Tabellen und Kästen fehlen.</div>' +
     '<button class="block primary" id="rd-web">Original im Browser öffnen</button><button class="block ghost" id="rd-x" style="margin-top:8px">Schließen</button></div>');
   $('modal-sheet').classList.add('rd'); $('modal-sheet').scrollTop = 0;
-  $('rd-web').onclick = () => { closeModal(); openLink(it.l); };
+  $('rd-web').onclick = () => { signal(it, 'o'); closeModal(); openLink(it.l); };
+  const sh = $('modal-sheet');
+  sh.onscroll = () => { if (sh.scrollTop + sh.clientHeight >= sh.scrollHeight - 260) { sh.onscroll = null; signal(it, 'e'); } };
+  signal(it, 'r');
   $('rd-x').onclick = () => closeModal();
-  it.readAt = Date.now(); saveAll();
+  it.readAt = Date.now(); saveAll(); const te = todayEd(); if (te && te.done && te.ids.indexOf(it.id) >= 0) sendHealth(te);
 }
 function openLink(u) { const a = document.createElement('a'); a.href = u; a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); }
 function shareText(t) {
@@ -1017,6 +1096,7 @@ function copyText(t) {
 // ---------------------------------------------------------------------
 // Themen, Gelerntes, Einstellungen
 // ---------------------------------------------------------------------
+function sigWeek() { let n = 0; Object.values(db.sig).forEach(x => { if (Date.now() - x.at < 7 * D) n += x.t.length; }); return n; }
 function renderTopics() {
   $('topics').innerHTML = db.topics.map((t, i) => {
     const srcs = db.sources.filter(s => s.topic === t.id);
@@ -1046,6 +1126,8 @@ function renderTopics() {
     (neg.length ? '<div class="small" style="margin-top:8px"><b>Weniger davon</b></div><div class="chips">' + neg.map(([k, v]) => '<span class="neg" data-word="' + esc(k) + '">' + esc(k) + ' ' + v.toFixed(1) + ' ✕</span>').join('') + '</div>' : '') +
     (sp.length ? '<div class="small" style="margin-top:8px"><b>Quellen</b></div><div class="chips">' + sp.map(([k, v]) => '<span class="' + (v < 0 ? 'neg' : '') + '">' + esc((db.sources.find(s => s.id === k) || { name: k }).name) + ' ' + (v > 0 ? '+' : '') + v.toFixed(1) + '</span>').join('') + '</div>' : '') +
     (db.follow.length ? '<div class="small" style="margin-top:8px"><b>Verfolgte Geschichten</b></div><div class="chips">' + db.follow.map(f => '<span data-unfollow="' + f.id + '">' + esc(f.t.length > 48 ? f.t.slice(0, 46) + ' …' : f.t) + ' ✕</span>').join('') + '</div>' : '') +
+    '<div class="small" style="margin-top:8px"><b>Aus deinem Lesen</b> · ' + sigWeek() + ' stille Signale in 7 Tagen</div>' +
+    '<div class="muted small">Lesemodus, bis unten gelesen, Original geöffnet, ✨ Kurz und 🔖 zählen wie ein Teil-👍. Was in einer zu Ende gelesenen Ausgabe unbeachtet blieb, zählt leicht dagegen.</div>' +
     '<div class="muted small" style="margin-top:8px">Alles Gelernte verblasst langsam (3 % pro Tag). ✕ vergisst ein Stichwort. Verfolgtes endet nach 10 Tagen ohne Neues.</div>';
   document.querySelectorAll('#learned [data-unfollow]').forEach(el => el.onclick = () => { db.follow = db.follow.filter(f => f.id !== el.dataset.unfollow); saveAll(); renderTopics(); });
   document.querySelectorAll('#learned [data-word]').forEach(el => el.onclick = () => { delete db.w.word[el.dataset.word]; saveAll(); renderTopics(); });
@@ -1053,7 +1135,7 @@ function renderTopics() {
   $('settings').innerHTML = '<div class="row"><span class="grow">Meldungen pro Ausgabe</span><select id="st-size" style="width:90px">' + [8, 10, 12, 15, 20].map(v => '<option' + (v === s.size ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></div>' +
     '<div class="row" style="margin-top:8px"><span class="grow">Höchstens je Thema</span><select id="st-per" style="width:90px">' + [2, 3, 4, 5].map(v => '<option' + (v === s.perTopic ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></div>' +
     '<div class="row" style="margin-top:8px"><span class="grow">Überraschungen<div class="muted small">passt sich an deine Daumen an, gerade ' + surpriseCount() + '</div></span><select id="st-sur" style="width:90px">' + [0, 1, 2, 3, 4, 5].map(v => '<option' + (v === s.surprises ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></div>' +
-    '<div class="row" style="margin-top:12px"><span class="grow">Zahlen des Morgens<div class="muted small">Kurse, FC Bayern, die Deutschen in der NBA, Baskets</div></span><input type="checkbox" id="st-num" style="width:auto"' + (s.numbers ? ' checked' : '') + '></div>' +
+    '<div class="row" style="margin-top:12px"><span class="grow">Zahlen des Morgens<div class="muted small">Kurse, FC Bayern, die Deutschen in der NBA, Baskets, heute im Free-TV oder bei Prime</div></span><input type="checkbox" id="st-num" style="width:auto"' + (s.numbers ? ' checked' : '') + '></div>' +
     '<div class="row" style="margin-top:12px"><span class="grow">Morgenausgabe mit Benachrichtigung<div class="muted small">holt die Feeds vorab, Zeitung ist beim Öffnen fertig</div></span><input type="checkbox" id="st-morn" style="width:auto"' + (s.morning ? ' checked' : '') + '></div>' +
     '<div class="row" style="margin-top:6px"><span class="grow">Uhrzeit</span><input type="time" id="st-mtime" style="width:120px" value="' + String(s.mHour).padStart(2, '0') + ':' + String(s.mMin).padStart(2, '0') + '"></div>' +
     '<div class="row" style="margin-top:12px"><span class="grow">Kurzfassungen (Gemini Nano, auf dem Gerät)<div class="muted small" id="st-nano-st">' + esc(nanoLabel()) + '</div></span>' + (Nano.status() === 'herunterladbar' ? '<button class="small" id="st-nano-dl">Modell laden</button>' : '') + '</div>' +
@@ -1138,17 +1220,52 @@ function weekText(w) {
     w.topics.length ? 'Am meisten gemocht: ' + w.topics.slice(0, 4).map(([k, n]) => tn(k) + ' (' + n + ')').join(', ') : '',
     w.up.length ? '\nGefallen hat mir:\n' + w.up.slice(-10).reverse().map(it => '- ' + it.t + (it.l ? ' ' + it.l : '')).join('\n') : ''].filter(Boolean).join('\n');
 }
+/** Geschichten der Woche (rein bis auf db): verfolgte plus solche, die mehrfach als Fortsetzung kamen; je Geschichte die Meldungen der 7 Tage. */
+function weekStories(now, items, follow, eds) {
+  const from = now - 7 * D, stories = [];
+  follow.forEach(f => stories.push({ id: f.id, t: f.t, w: f.w, fol: true }));
+  eds.filter(e => e.at > from).forEach(e => e.ids.forEach(id => { const m = (e.meta || {})[id]; const it = items.find(i => i.id === id);
+    if (m && m.prev && it && !followMatch(it.t, stories) && stories.length < 6) stories.push({ id: 'p' + id, t: it.t, w: words(it.t).slice(0, 8), fol: false }); }));
+  return stories.map(st => {
+    const hits = items.filter(it => (it.d || it.f) > from && followMatch(it.t, [st])).sort((a, b) => (a.d || a.f) - (b.d || b.f));
+    const seen = []; const list = hits.filter(it => { if (seen.some(x => similar(x.t, it.t) >= 0.8)) return false; seen.push(it); return true; }).slice(-8);
+    return Object.assign({}, st, { items: list });
+  }).filter(st => st.items.length >= 2);
+}
+function dossierPrompt(st) {
+  return 'Schreibe auf Deutsch in drei bis vier kurzen Sätzen, wie sich diese Geschichte über die Woche entwickelt hat: womit sie anfing, was dazukam, wo sie jetzt steht. ' +
+    'Nur was in den Meldungen steht, keine Überschrift, keine Aufzählung.\n\nGeschichte: ' + st.t + '\n\nMeldungen in zeitlicher Reihenfolge:\n' +
+    st.items.map(it => '- ' + fmtDay(ymd(it.d || it.f)).replace(/ \d{4}$/, '') + ': ' + it.t + (it.s && it.s !== it.t ? ' – ' + it.s.slice(0, 160) : '')).join('\n').slice(0, 3200);
+}
+const dossiers = load('morgenblatt.dossiers.v1', {});   // {storyId: {at, x}}
+function dossierText(st) { const d = dossiers[st.id]; return 'Geschichte der Woche: ' + st.t + '\n\n' + (d ? d.x + '\n\n' : '') + st.items.map(it => '- ' + ymd(it.d || it.f) + ' ' + it.t + (it.l ? ' ' + it.l : '')).join('\n'); }
 function renderWeek() {
   const w = weekData(Date.now());
   const tn = id => (topicById(id) || { name: id }).name;
   if (!w.shown) { $('week').innerHTML = '<div class="muted small">Noch keine Ausgaben in den letzten 7 Tagen.</div>'; return; }
   const lw = Object.entries(db.w.word).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k]) => k);
+  const stories = weekStories(Date.now(), db.items, db.follow, db.eds);
+  Object.keys(dossiers).forEach(id => { if (Date.now() - dossiers[id].at > 14 * D) delete dossiers[id]; });
+  const storiesHtml = list => !list.length ? '<div class="muted small" style="margin-top:10px">Noch keine Geschichte über mehrere Tage. ⋯ → „Geschichte verfolgen“ sammelt sie hier.</div>' :
+    '<div class="small" style="margin-top:12px"><b>Geschichten der Woche</b></div>' + list.map(st => '<div class="story"><div class="st-h">' + (st.fol ? '<span class="tag fol">Verfolgt</span>' : '<span class="tag cont">Fortsetzung</span>') + esc(st.t) + '</div>' +
+      (dossiers[st.id] ? '<div class="sum"><b>Dossier (Gemini Nano)</b>' + esc(dossiers[st.id].x) + '</div>' : '') +
+      '<ol class="small">' + st.items.map(it => '<li><span class="muted">' + esc(WD[new Date(it.d || it.f).getDay()].slice(0, 2)) + '</span> ' + (it.l ? '<a href="' + esc(it.l) + '" target="_blank" rel="noopener">' + esc(it.t) + '</a>' : esc(it.t)) + '</li>').join('') + '</ol>' +
+      '<div class="row">' + (Nano.ready() && !dossiers[st.id] ? '<button class="small grow" data-dos="' + st.id + '">✨ Dossier schreiben</button>' : '') + '<button class="small ghost grow" data-dosfu="' + st.id + '">🔖 an Fundus</button></div></div>').join('');
   $('week').innerHTML = '<div class="row"><div class="grow"><div class="big">' + w.up.length + ' 👍 · ' + w.ok.length + ' ok · ' + w.down.length + ' 👎</div><div class="muted small">' + w.days + (w.days === 1 ? ' Tag' : ' Tage') + ' gelesen · ' + w.shown + ' Meldungen</div></div></div>' +
     (w.topics.length ? '<div class="small" style="margin-top:10px"><b>Am meisten gemocht:</b> ' + esc(w.topics.slice(0, 4).map(([k, n]) => tn(k) + ' (' + n + ')').join(', ')) + '</div>' : '') +
     (w.up.length ? '<div class="small" style="margin-top:10px"><b>Gefallen hat dir</b></div><ul class="small">' + w.up.slice(-5).reverse().map(it => '<li>' + (it.l ? '<a href="' + esc(it.l) + '" target="_blank" rel="noopener">' + esc(it.t) + '</a>' : esc(it.t)) + '</li>').join('') + '</ul>' : '<div class="muted small" style="margin-top:8px">Noch keine 👍 diese Woche.</div>') +
     (lw.length ? '<div class="small" style="margin-top:6px"><b>Gelernt:</b> ' + esc(lw.join(', ')) + '</div>' : '') +
+    storiesHtml(stories) +
     '<button class="block ghost small" id="wk-share" style="margin-top:12px">Als Text teilen (z. B. an Claude)</button>';
-  $('wk-share').onclick = () => shareText(weekText(w));
+  $('wk-share').onclick = () => shareText(weekText(w) + (stories.length ? '\n\n' + stories.map(dossierText).join('\n\n') : ''));
+  document.querySelectorAll('#week [data-dos]').forEach(b => b.onclick = async () => {
+    const st = stories.find(x => x.id === b.dataset.dos); if (!st) return;
+    b.disabled = true; b.textContent = '✨ schreibe …';
+    try { const out = String(await Nano.prompt(dossierPrompt(st))).trim(); if (!out) throw new Error('Keine Antwort'); dossiers[st.id] = { at: Date.now(), x: out.replace(/^\s*[-*•]\s*/gm, '').replace(/\n+/g, ' ') }; store('morgenblatt.dossiers.v1', dossiers); }
+    catch (e) { toast(String(e.message || e)); }
+    renderWeek();
+  });
+  document.querySelectorAll('#week [data-dosfu]').forEach(b => b.onclick = () => { const st = stories.find(x => x.id === b.dataset.dosfu); if (st) toFundus({ t: 'Geschichte der Woche: ' + st.t, sum: dossierText(st).replace(/^Geschichte der Woche: [^\n]*\n\n/, '') }); });
 }
 function renderArchive() {
   renderWeek();
@@ -1189,7 +1306,7 @@ function tab(name, fromPop) {
   window.scrollTo(0, 0);
 }
 document.querySelectorAll('nav#tabs button').forEach(b => b.onclick = () => { if (b.dataset.tab === 'today') viewEd = null; tab(b.dataset.tab); });
-function openModal(html) { $('modal-sheet').classList.remove('rd'); $('modal-sheet').innerHTML = html; $('modal').classList.add('on'); if (!modalPushed) { history.pushState({ mbm: 1 }, ''); modalPushed = true; } }
+function openModal(html) { $('modal-sheet').classList.remove('rd'); $('modal-sheet').onscroll = null; $('modal-sheet').innerHTML = html; $('modal').classList.add('on'); if (!modalPushed) { history.pushState({ mbm: 1 }, ''); modalPushed = true; } }
 function closeModal(fromPop) {
   $('modal').classList.remove('on'); $('modal-sheet').innerHTML = '';
   if (!fromPop && modalPushed) { modalPushed = false; ignorePop = true; history.back(); }
@@ -1334,6 +1451,29 @@ window.mbTests = function () {
   t('Serie: heute noch offen zaehlt bis gestern', readStreak([{ date: '2026-12-07', done: 1 }, { date: '2026-12-08' }], '2026-12-08'), 1);
   t('Serie: Luecke', readStreak([{ date: '2026-12-05', done: 1 }], '2026-12-08'), 0);
   t('Artikeltext: Laenge einstellbar', articleText('<article><p>' + 'Langer Absatz mit Inhalt und noch mehr Inhalt hier. '.repeat(300) + '</p></article>', 20000).length > 6000, true);
+  // 2.2: stilles Lernen, Free-TV, Health-OS, Dossier
+  t('Signal: erster Lesemodus', signalStep(null, 'r', false), 0.4);
+  t('Signal: gleiche Art nur einmal', signalStep({ k: 0.4, t: 'r' }, 'r', false), 0);
+  t('Signal: hoechstens ein Daumen', signalStep({ k: 0.9, t: 'rof' }, 'e', false), 0.1);
+  t('Signal: mit Daumen nichts', signalStep(null, 'f', true), 0);
+  const Ws = { topic: {}, source: {}, word: {} }; learn(Ws, { topic: 'welt', src: 'nasa', t: 'Mars Rover findet Wasser' }, -1, 0.1, true);
+  t('Uebersprungen: Ueberraschung ohne Rubrik-Abzug', Ws.topic.welt === undefined && Ws.source.nasa < 0, true);
+  const skj = { channels: { sat1: { name: 'Sat.1 / Joyn', access: 'free' }, dazn: { name: 'DAZN', access: 'pay' } }, comps: { bl1: { name: '1. Bundesliga' }, ucl: { name: 'Champions League' } }, matches: [
+    { ko: '2026-12-18T19:30:00Z', comp: 'bl1', home: 'FC Bayern München', away: 'SV Werder Bremen', offers: [{ ch: 'sat1', c: 'DE' }], pay: {} },
+    { ko: '2026-12-18T20:00:00Z', comp: 'ucl', home: 'A', away: 'B', offers: [{ ch: 'sat1', c: 'BE' }], pay: { DE: ['DAZN 1 Bar Deutsch HD'] } },
+    { ko: '2026-12-18T20:00:00Z', comp: 'ucl', home: 'C', away: 'D', offers: [], pay: { DE: ['Amazon Prime Video'] } },
+    { ko: '2026-12-20T19:30:00Z', comp: 'bl1', home: 'E', away: 'F', offers: [{ ch: 'sat1', c: 'DE' }], pay: {} }] };
+  const tg = tvGames(skj, Date.parse('2026-12-18T06:00:00Z'));
+  t('Free-TV: nur DE frei oder Prime, nur heute', tg.length, 2);
+  t('Free-TV: Zeile', /^Heute \d\d:30 · 1\. Bundesliga: FC Bayern München – SV Werder Bremen · Sat\.1 \(frei\)$/.test(tg[0].txt), true);
+  t('Free-TV: Prime', /C – D · Prime Video$/.test(tg[1].txt), true);
+  const ht = healthText({ date: '2026-12-09', at: Date.parse('2026-12-09T06:12:00Z'), done: 1, readMs: 6 * 60000 }, [{ id: 'a' }, { id: 'b' }], { b: 1 }, { a: { k: 0.7, t: 're' } });
+  t('Health-OS: Kopfzeile', /^MORGENBLATT 2026-12-09 \(Mi\) \| Ausgabe \d\d:12 \| durch in 6 min \| 2 Meldungen \| 1 Artikel gelesen \| 1 bewertet$/.test(ht.split('\n')[0]), true);
+  t('Health-OS: JSON', JSON.parse(ht.split('\n')[2]).min, 6);
+  const nw = Date.now(), wsI = [{ id: 'w1', t: 'Musiala verlängert beim FC Bayern', d: nw - 5 * D }, { id: 'w2', t: 'Musiala unterschreibt beim FC Bayern bis 2031', d: nw - 2 * D }, { id: 'w3', t: 'Nvidia meldet Rekord', d: nw - D }];
+  const wst = weekStories(nw, wsI, [{ id: 'f9', t: 'Musiala verlängert beim FC Bayern', w: words('Musiala verlängert beim FC Bayern') }], []);
+  t('Dossier: Geschichte mit 2 Meldungen in Reihenfolge', wst.length + ' ' + wst[0].items.map(i => i.id).join(','), '1 w1,w2');
+  t('Dossier: Auftrag nennt Meldungen', dossierPrompt(wst[0]).indexOf('Musiala unterschreibt beim FC Bayern bis 2031') > 0, true);
   t('Baskets: Uhrzeit ist kein Ergebnis', basketsLine([{ topic: 'baskets', t: 'Anwurf 20:30 Uhr', d: nb }], nb), null);
   const fails = r.filter(x => x.indexOf('FAIL') === 0).length;
   console.log(r.join('\n') + '\n' + (r.length - fails) + '/' + r.length + ' OK');

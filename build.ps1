@@ -53,8 +53,9 @@ $appDir      = Join-Path $ApkBuilder "apps\$AppName"
 
 $javaDir = Join-Path $appDir ("app\src\main\java\" + $PackageId.Replace('.', '\'))
 
-# --- Java-Quellen: Bruecke, Morgenausgabe (seit 2.0), Gemini Nano (seit 2.0) ----
-foreach ($f in 'MbBridge', 'MbMorning', 'MbAi') {
+# --- Java-Quellen: Bruecke, Morgenausgabe (seit 2.0), Gemini Nano (seit 2.0),
+#     Health-OS-Tagesbericht (seit 2.2; Original in ..health-loggerandroid-src) ----
+foreach ($f in 'MbBridge', 'MbMorning', 'MbAi', 'HealthOsBridge') {
     $src = [System.IO.File]::ReadAllText((Join-Path $ProjectRoot "android-src\$f.java"))
     $src = Replace-Once $src 'package __PACKAGE__;' "package $PackageId;" "package-Platzhalter in $f"
     Write-TextNoBom -Path (Join-Path $javaDir "$f.java") -Content $src
@@ -80,6 +81,10 @@ $manifest = Replace-Once $manifest '</activity>' @'
             </intent-filter>
         </receiver>
 '@.TrimEnd() '</activity>'
+# Health-OS (seit 2.2): HealthLog sichtbar machen, damit der Briefkasten erreichbar ist
+$appIdx = $manifest.IndexOf('<application')
+if ($appIdx -lt 0) { throw "<application fehlt im Manifest" }
+$manifest = $manifest.Substring(0, $appIdx) + "<queries><package android:name=`"com.daniel.healthlog`" /></queries>`n    " + $manifest.Substring($appIdx)
 Write-TextNoBom -Path $manifestPath -Content $manifest
 
 # --- Gradle: AndroidX + ML Kit (Gemini Nano), minSdk 26 (Muster: second-brain) --
@@ -107,6 +112,8 @@ webView.setWebViewClient(new LocalWebViewClient());
 
         // Native Bruecke: siehe morgenblatt\android-src\MbBridge.java.
         webView.addJavascriptInterface(new MbBridge(this, webView), "MbAndroid");
+        // Health-OS-Tagesbericht (seit 2.2): MORGENBLATT-Zeile still an HealthLog
+        webView.addJavascriptInterface(new HealthOsBridge(this), "HealthOS");
 '@.TrimEnd() 'setWebViewClient'
 
 Write-TextNoBom -Path $mainActivityPath -Content $java

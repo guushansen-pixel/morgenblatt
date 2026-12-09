@@ -26,6 +26,10 @@ Cloud-KI.
 - **Fortsetzung / Verfolgen** (2.1): Geschichten über mehrere Tage, ⋯ → „Geschichte verfolgen“.
 - **Lesemodus** (2.1): 📖 liest den Artikel in der App, Texte werden vorab geholt.
 - **Du bist durch** (2.1): Abschlusskarte mit Lesezeit und Tagen in Folge.
+- **Lernen ohne Daumen** (2.2): Lesen, Öffnen, ✨ und 🔖 zählen als Teil-👍, Übersprungenes leicht dagegen.
+- **Free-TV/Prime** (2.2): Spiele des Tages aus dem Stream-Kalender.
+- **Health-OS** (2.2): MORGENBLATT-Zeile still an HealthLog.
+- **Geschichten der Woche** (2.2): Zeitleiste und Nano-Dossier im Archiv.
 
 ### Zahlen-Quellen (2.1, kostenlos, ohne Schlüssel)
 
@@ -36,6 +40,7 @@ Cloud-KI.
 | FC Bayern | api.openligadb.de/getmatchesbyteam/Bayern/1/1 |
 | NBA-Deutsche | site.web.api.espn.com/…/athletes/<id>/gamelog (IDs in `NBA_IDS`) |
 | Baskets | Schlagzeilen der Rubrik mit Spielstand (BBL-API braucht Anmeldung) |
+| Free-TV/Prime heute | raw.githubusercontent.com/guushansen-pixel/stream-kalender/main/data/matches.json |
 - **Bewertung**: Grundwert, plus Rubrik-Gewicht, Quelle, gelernte
   Titelwörter, Stichwort-Treffer der Rubrik und Mehrfach-Quellen, minus Alter
   (Podcasts altern langsamer). Beiwerk wie Rätsel, Galerien und Promi-Klatsch

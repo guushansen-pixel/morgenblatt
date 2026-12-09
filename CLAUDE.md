@@ -24,7 +24,7 @@ APK bauen über den Wrapper (Brücke `MbAndroid`, Schalter `-Online`):
 
 ```powershell
 cd "D:\claude code projects\morgenblatt"
-.\build.ps1 -VersionName "2.1" -VersionCode 5 -Release   # signiert -> dist\morgenblatt-<v>.apk
+.\build.ps1 -VersionName "2.2" -VersionCode 6 -Release   # signiert -> dist\morgenblatt-<v>.apk
 ```
 
 Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
@@ -66,6 +66,17 @@ Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
   Fortsetzung `prevStory` (in `buildEdition` über `opt.prevItems`), Lesetexte
   `texts`/`prefetchTexts` (`morgenblatt.texts.v1`, nur die letzten 2 Ausgaben),
   Abschluss `doneHtml`/`watchDone`/`readStreak`.
+- Stilles Lernen (2.2): `signal(it, type)` mit Gewichten `SIG`, `signalStep` (rein),
+  `db.sig` (`morgenblatt.signals.v1`); `settleSkips` in `makeEdition` für fertig
+  gelesene Ausgaben früherer Tage (`e.done`, markiert `e.settled`).
+- Free-TV/Prime (2.2): `tvGames` liest `matches.json` des Stream-Kalenders (Felder
+  `offers[].c/ch`, `channels[].access`, `pay.DE`). Prime Video DE steht dort bisher
+  selten, liveonsat listet es kaum.
+- Health-OS (2.2): `healthText` (rein) / `sendHealth` über `window.HealthOS`
+  (`android-src/HealthOsBridge.java`, Kopie aus health-logger). Format an den
+  Debrief-Skill gekoppelt (Abschnitt „Morgenzeitung“), nur gemeinsam ändern.
+- Wochen-Dossier (2.2): `weekStories`, `dossierPrompt`, `dossiers`
+  (`morgenblatt.dossiers.v1`, 14 Tage).
 - Zurück-Geste: das Template ruft `webView.goBack()`, die App legt deshalb
   eigene `history.pushState`-Einträge für Tabs und Dialoge an.
 - Links öffnen per `<a href>` im externen Browser (Template:
@@ -79,3 +90,4 @@ Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
 4. 7-Uhr-Morgenausgabe mit Vorab-Abruf, „In Fundus merken“, Gemini-Nano-
    Kurzfassungen, 3 adaptive Überraschungen, Wochenrückblick (2.0)
 5. Zahlen des Morgens, Nano-Briefing, Fortsetzung/Verfolgen, Lesemodus, Du bist durch (2.1)
+6. Lernen ohne Daumen, Free-TV/Prime, Health-OS-Anschluss, Geschichten der Woche (2.2)

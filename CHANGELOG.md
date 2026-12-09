@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.2 (2026-12-09)
+
+- **Lernen ohne Daumen**: Lesemodus (0,4), bis unten gelesen (0,3), Original geöffnet (0,4),
+  ✨ Kurz (0,3) und 🔖 Fundus (0,6) zählen wie ein Teil-👍, je Meldung höchstens ein ganzer.
+  Was in einer zu Ende gelesenen Ausgabe ganz unbeachtet blieb, zählt am nächsten Tag
+  leicht dagegen (0,1; bei Überraschungen ohne Rubrik-Abzug). Ein Daumen hat Vorrang.
+  Unter Themen: „Aus deinem Lesen“.
+- **Heute im Free-TV oder bei Prime** (📺 in den Zahlen des Morgens): aus dem eigenen
+  Stream-Kalender alle Spiele des Tages, die in Deutschland frei laufen (ARD, ZDF, RTL,
+  Sat.1 …) oder bei Prime Video gelistet sind.
+- **Health-OS**: Nach dem Durchlesen liefert Morgenblatt still eine MORGENBLATT-Zeile an
+  HealthLog (ab HealthLog 2.4, Debrief-Skill kennt das Format).
+- **Geschichten der Woche** im Archiv: verfolgte Geschichten und mehrfache Fortsetzungen
+  als Zeitleiste der Woche, mit „✨ Dossier schreiben“ (Gemini Nano) und „🔖 an Fundus“;
+  auch im geteilten Wochentext.
+
 ## 2.1 (2026-12-08)
 
 - **Zahlen des Morgens** ganz oben: MSCI World, DAX, Nasdaq 100 (Yahoo), Bitcoin und
