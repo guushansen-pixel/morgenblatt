@@ -30,6 +30,9 @@ Cloud-KI.
 - **Free-TV/Prime** (2.2): Spiele des Tages aus dem Stream-Kalender.
 - **Health-OS** (2.2): MORGENBLATT-Zeile still an HealthLog.
 - **Geschichten der Woche** (2.2): Zeitleiste und Nano-Dossier im Archiv.
+- **Wetter** (2.3): Bergtheim mit DWD-Warnungen in den Zahlen des Morgens.
+- **Wochenend-Magazin** (2.3): Sa/So weniger Meldungen, mehr zum Lesen und Hören.
+- **Quellen-Hausmeister** (2.3): schlägt tote oder ungeliebte Quellen zum Stummschalten vor.
 
 ### Zahlen-Quellen (2.1, kostenlos, ohne Schlüssel)
 

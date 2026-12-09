@@ -78,6 +78,8 @@ h2.sec { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color
 .qs i.up { color: var(--good); } .qs i.dn { color: var(--bad); }
 .gm { display: flex; gap: 8px; align-items: baseline; padding: 7px 2px 0; margin-top: 7px; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.35; }
 .gm + .gm { margin-top: 0; }
+.gm.wx { border-top: none; margin-top: 0; padding-top: 0; padding-bottom: 8px; font-size: 15px; }
+.gm.wx + .qs, .gm + .qs { margin-top: 6px; }
 .gm .ic { flex: 0 0 18px; }
 .gm a { color: inherit; }
 .gm .res { font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -102,6 +104,8 @@ html[data-theme="dark"] .tag.cont { background: #1E2C48; color: #9DB8EE; } html[
 .story { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; }
 .story .st-h { font-family: var(--serif); font-weight: 700; font-size: 16px; line-height: 1.3; margin-bottom: 4px; }
 .story ol { padding-left: 18px; margin: 6px 0 8px; } .story li { margin: 3px 0; }
+.jn { padding: 10px 0; border-top: 1px solid var(--line); } .jn:first-child { border-top: none; padding-top: 0; }
+.glance.mag a span { color: var(--muted); }
 .wk li { margin: 4px 0; } .wk ul { padding-left: 18px; margin: 6px 0; }
 .wk .big { font-family: var(--serif); font-size: 22px; font-weight: 700; }
 .art .acts button.on-up { background: rgba(46,156,99,0.18); box-shadow: inset 0 0 0 1px var(--good); }
@@ -165,6 +169,7 @@ nav#tabs button.on { color: var(--acc); font-weight: 700; background: var(--chip
 </section>
 
 <section id="s-topics" class="screen">
+  <div id="janitor-wrap"></div>
   <h2 class="sec">Deine Themen</h2>
   <div class="card" id="topics"></div>
   <button class="block ghost" id="btn-add-topic">+ Thema</button>
@@ -282,7 +287,8 @@ const SEED_SOURCES = [
 ].map(([id, name, url, topic, need]) => ({ id, name, url, topic, need: need || null, on: true }));
 const DEFAULT_SETTINGS = { size: 12, perTopic: 3, theme: 'auto', maxAgeH: 36, podcastAgeD: 10,
   surprises: 3, morning: true, mHour: 7, mMin: 0,         // seit 2.0
-  numbers: true };                                        // seit 2.1: Kurse und Ergebnisse oben
+  numbers: true,                                          // seit 2.1: Kurse und Ergebnisse oben
+  quotes: true, weather: true, weekendMag: true };        // seit 2.3: Kurse abschaltbar, Wetter, Wochenend-Magazin
 const SEED_VER = 2;       // 2 = Ueberraschungs-Pool; neue Seed-Quellen kommen per Migration dazu
 const PER_SOURCE = 2;     // hoechstens 2 Meldungen einer Quelle je Rubrik (Vielfalt)
 
@@ -492,6 +498,7 @@ function buildEdition(items, W, topics, opt) {
   const groups = clusterItems(fresh.sort((a, b) => (b.d || 0) - (a.d || 0)));
   const scored = groups.map(g => {
     const sc = scoreItem(g.best, W, topics, now, g.also.length);
+    if (opt.mag) { const m = magBonus(g.best); if (m) { sc.s += m; if (m > 0) sc.why.push('zum Lesen am Wochenende'); } }
     const f = followMatch(g.best.t, opt.follow); if (f) { sc.s += 1.5; sc.why.unshift('du verfolgst das'); }
     return { it: g.best, also: g.also, s: sc.s, why: sc.why, fol: f ? f.id : undefined };
   })
@@ -516,6 +523,17 @@ function buildEdition(items, W, topics, opt) {
   return { ids: pick.map(x => x.it.id), more: rest.map(x => x.it.id), meta };
 }
 
+// Wochenend-Magazin (seit 2.3): Langes, Wissen und Podcasts nach vorn, Ticker und Kurzmeldungen nach hinten
+const MAG_SRC = ['spektrum', 'scinexx', 'quarks', 'nasa', 'lifespan', 'fightaging', 'huberman', 'fmf', 'decoder'];
+function magBonus(it) {
+  let b = 0;
+  if (it.pod) b += 1.2;
+  if (MAG_SRC.some(k => String(it.src || '').indexOf(k) >= 0)) b += 0.8;
+  if ((it.s || '').length > 220) b += 0.3;
+  if (/(\+\+|live|ticker|liveblog|newsblog|im überblick|kurz gemeldet|börse am|kurse)/i.test(it.t)) b -= 1.5;
+  return b;
+}
+function isWeekend(t) { const d = new Date(t).getDay(); return d === 0 || d === 6; }
 /** Verfolgte Geschichte, zu der ein Titel passt: mind. 2 gemeinsame Woerter und die Haelfte der kuerzeren Liste. */
 function followMatch(title, follow) {
   if (!follow || !follow.length) return null;
@@ -601,9 +619,10 @@ async function fetchAll(onProgress, usePre) {
           known.add(id); added++; n++;
           db.items.push({ id, t: x.t, s: x.s, l: x.l, src: src.id, topic: src.topic, d: x.d || now, f: now, pod: x.pod || undefined, img: x.img || undefined });
         });
-        db.health[src.id] = { ok: true, at: now, n: list.length };
+        const ph = db.health[src.id] || {};
+        db.health[src.id] = { ok: true, at: now, n: list.length, since: ph.since || now, lastNew: n ? now : (ph.lastNew || ph.since || now) };
         ok++;
-      } catch (e) { db.health[src.id] = { ok: false, at: now, err: String(e.message || e).slice(0, 60) }; }
+      } catch (e) { const ph = db.health[src.id] || {}; db.health[src.id] = { ok: false, at: now, err: String(e.message || e).slice(0, 60), since: ph.since || now, lastNew: ph.lastNew, failSince: ph.ok === false ? (ph.failSince || ph.at || now) : now }; }
       done++; onProgress && onProgress(done, srcs.length);
     }
   }
@@ -638,9 +657,9 @@ function tvGames(j, now) {
   j.matches.forEach(m => {
     const ko = Date.parse(m.ko); if (!(ko > now - 2 * H && ko < end)) return;
     const free = (m.offers || []).filter(o => o.c === 'DE' && ch[o.ch] && ch[o.ch].access === 'free').map(o => ch[o.ch].name.replace(/ \/ .*$/, ''));
-    const prime = [].concat((m.pay || {}).DE || []).some(x => /prime/i.test(x));
+    const primes = [].concat((m.pay || {}).DE || []).filter(x => /prime/i.test(x)), prime = primes.length > 0, maybe = prime && primes.every(x => /möglich/i.test(x));
     if (!free.length && !prime) return;
-    const where = free.length ? free.filter((v, i, a) => a.indexOf(v) === i).slice(0, 2).join(', ') + ' (frei)' : 'Prime Video';
+    const where = free.length ? free.filter((v, i, a) => a.indexOf(v) === i).slice(0, 2).join(', ') + ' (frei)' : maybe ? 'vielleicht Prime Video (Dienstags-Topspiel)' : 'Prime Video';
     const comp = (comps[m.comp] || {}).name || m.comp;
     const t = new Date(ko), hhmm = String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0');
     const day = ymd(ko) === ymd(now) ? 'Heute' : 'Nachts';
@@ -648,7 +667,47 @@ function tvGames(j, now) {
   });
   return out.sort((a, b) => a.at - b.at).slice(0, 4);
 }
-function numberUrls() { return [CG_URL, OLDB_BAYERN, SK_URL].concat(QUOTES.map(q => yahooUrl(q[1])), NBA_IDS.map(x => gamelogUrl(x[1]))); }
+// Wetter (seit 2.3): Open-Meteo (Vorhersage) und Bright Sky (amtliche DWD-Warnungen), beide ohne Schluessel
+const WX = { name: 'Bergtheim', lat: 49.9, lon: 10.0667 };
+const OM_URL = 'https://api.open-meteo.com/v1/forecast?latitude=' + WX.lat + '&longitude=' + WX.lon +
+  '&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,weather_code,wind_gusts_10m_max&hourly=precipitation_probability,precipitation&timezone=Europe%2FBerlin&forecast_days=2';
+const BS_URL = 'https://api.brightsky.dev/alerts?lat=' + WX.lat + '&lon=' + WX.lon;
+function wmo(c) {
+  return c === 0 ? ['☀️', 'klar'] : c <= 2 ? ['🌤', 'heiter'] : c === 3 ? ['☁️', 'bedeckt'] : c <= 48 ? ['🌫', 'Nebel'] : c <= 57 ? ['🌦', 'Niesel'] :
+    c === 66 || c === 67 ? ['🧊', 'gefrierender Regen'] : c <= 67 ? ['🌧', 'Regen'] : c <= 77 ? ['🌨', 'Schnee'] : c <= 82 ? ['🌦', 'Schauer'] : c <= 86 ? ['🌨', 'Schneeschauer'] : ['⛈', 'Gewitter'];
+}
+/** Wetterzeile (rein): bis 18 Uhr fuer heute, danach fuer morgen. */
+function parseWeather(j, now) {
+  const d = j && j.daily; if (!d || !d.time) return null;
+  const nd = new Date(now), evening = nd.getHours() >= 18, day = ymd(evening ? now + D : now), i = d.time.indexOf(day);
+  if (i < 0) return null;
+  const [ic, word] = wmo(d.weather_code[i]), mm = d.precipitation_sum[i], pp = d.precipitation_probability_max[i], gust = d.wind_gusts_10m_max[i];
+  const r = v => Math.round(v).toString().replace('-', '−');
+  let txt = (evening ? 'Morgen' : 'Heute') + ' in ' + WX.name + ': ' + r(d.temperature_2m_min[i]) + ' bis ' + r(d.temperature_2m_max[i]) + '°, ' + word;
+  if (mm >= 0.5) txt += ', ' + String(Math.round(mm * 10) / 10).replace('.', ',') + ' mm (' + pp + ' %)';
+  if (gust >= 50) txt += ', Böen ' + Math.round(gust) + ' km/h';
+  // Wann es nass wird: erste Stunde ab jetzt (bzw. ab 6 Uhr morgen) mit >= 60 % und >= 0,2 mm
+  const h = j.hourly;
+  if (h && h.time && mm >= 0.5) {
+    const startH = evening ? 6 : nd.getHours();
+    let wetNow = false, from = -1;
+    h.time.forEach((t, k) => { if (t.slice(0, 10) !== day) return; const hr = +t.slice(11, 13); if (hr < startH || hr > 22) return;
+      const wet = h.precipitation_probability[k] >= 60 && h.precipitation[k] >= 0.2; if (hr === startH && wet) wetNow = true; if (wet && from < 0) from = hr; });
+    if (from > startH && !wetNow) txt += ' · nass ab ' + from + ' Uhr';
+    else if (from === startH && !evening) txt += ' · nass schon jetzt';
+  }
+  return { at: now, ic, res: '', cls: '', txt };
+}
+/** Amtliche Warnungen (rein): laufend oder bis Ende des gezeigten Tages beginnend, hoechstens 2. */
+function parseAlerts(j, now) {
+  const end = new Date(now); end.setHours(new Date(now).getHours() >= 18 ? 48 : 24, 0, 0, 0);
+  const sev = { minor: 1, moderate: 2, severe: 3, extreme: 4 };
+  return ((j && j.alerts) || []).filter(a => Date.parse(a.expires || a.onset) > now && Date.parse(a.onset || a.effective) < end.getTime())
+    .sort((a, b) => (sev[b.severity] || 0) - (sev[a.severity] || 0)).slice(0, 2)
+    .map(a => { const ev = String(a.event_de || a.headline_de || 'Warnung').toLowerCase().replace(/(^|[\s-])\S/g, m => m.toUpperCase());
+      return { at: now, ic: (sev[a.severity] || 0) >= 3 ? '🟥' : '⚠️', res: '', cls: (sev[a.severity] || 0) >= 2 ? 'l' : '', txt: 'DWD: ' + ev + (a.expires ? ' bis ' + hm(Date.parse(a.expires)) : '') }; });
+}
+function numberUrls() { return [CG_URL, OLDB_BAYERN, SK_URL, OM_URL, BS_URL].concat(QUOTES.map(q => yahooUrl(q[1])), NBA_IDS.map(x => gamelogUrl(x[1]))); }
 const fmtNum = (v, d) => Number(v).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
 const fmtPct = ch => (ch > 0 ? '+' : ch < 0 ? '−' : '±') + fmtNum(Math.abs(ch), 1) + ' %';
 const hm = t => { const d = new Date(t); return WD[d.getDay()].slice(0, 2) + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
@@ -710,7 +769,7 @@ async function fetchNumbers(usePre) {
   const now = Date.now(), J = url => getText(url, usePre).then(t => JSON.parse(t));
   // alle Abrufe sofort starten (Vorab-Cache wird danach geleert)
   const pCg = J(CG_URL).catch(() => null), pY = QUOTES.map(q => J(yahooUrl(q[1])).catch(() => null)),
-    pB = J(OLDB_BAYERN).catch(() => null), pT = J(SK_URL).catch(() => null), pN = NBA_IDS.map(x => J(gamelogUrl(x[1])).catch(() => null));
+    pB = J(OLDB_BAYERN).catch(() => null), pT = J(SK_URL).catch(() => null), pW = J(OM_URL).catch(() => null), pA = J(BS_URL).catch(() => null), pN = NBA_IDS.map(x => J(gamelogUrl(x[1])).catch(() => null));
   const old = db.nums || { q: [], g: [] }, q = [], g = [];
   (await Promise.all(pY)).forEach((j, i) => { const r = parseYahoo(j, QUOTES[i][0], QUOTES[i][2]); if (r) q.push(r); });
   parseCoingecko(await pCg).forEach(r => q.push(r));
@@ -721,15 +780,21 @@ async function fetchNumbers(usePre) {
   (await Promise.all(pN)).forEach((j, i) => { const r = nbaLine(j, NBA_IDS[i][0], now); if (r) g.push(r); });
   const bk = basketsLine(db.items, now); if (bk) g.push(bk);
   tvGames(await pT, now).forEach(x => g.push(x));
-  db.nums = { at: now, q, g }; store(K.nums, db.nums);
+  const w = []; const wx = parseWeather(await pW, now); if (wx) w.push(wx); parseAlerts(await pA, now).forEach(x => w.push(x));
+  if (!w.length && old.w) old.w.forEach(x => { if (now - x.at < 12 * H) w.push(x); });   // Netzfehler: alte Wetterzeile bis 12 h
+  db.nums = { at: now, q, g, w }; store(K.nums, db.nums);
   return db.nums;
 }
 function numbersHtml(n) {
-  if (!n || !db.settings.numbers || (!n.q.length && !n.g.length)) return '';
+  if (!n || !db.settings.numbers) return '';
+  const st = db.settings, q = st.quotes === false ? [] : n.q, w = st.weather === false ? [] : (n.w || []);
+  if (!q.length && !n.g.length && !w.length) return '';
+  const line = x => '<div class="gm"><span class="ic">' + x.ic + '</span><span class="grow">' + (x.res ? '<span class="res ' + x.cls + '">' + esc(x.res) + '</span> ' : '') +
+    (x.l ? '<a href="' + esc(x.l) + '" target="_blank" rel="noopener">' + esc(x.txt) + '</a>' : x.cls && !x.res ? '<span class="res ' + x.cls + '" style="font-weight:600">' + esc(x.txt) + '</span>' : esc(x.txt)) + '</span></div>';
   return '<div class="nums"><h4>Zahlen des Morgens <small>' + hm(n.at).slice(3) + '</small></h4>' +
-    (n.q.length ? '<div class="qs">' + n.q.map(x => '<div' + (x.stale ? ' style="opacity:.55"' : '') + '><span>' + esc(x.n) + '</span><b>' + fmtNum(x.v, x.v >= 1000 ? 0 : 2) + (x.cur ? ' ' + x.cur : '') + '</b><i class="' + (x.ch > 0.05 ? 'up' : x.ch < -0.05 ? 'dn' : '') + '">' + fmtPct(x.ch) + '</i></div>').join('') + '</div>' : '') +
-    n.g.map(x => '<div class="gm"><span class="ic">' + x.ic + '</span><span class="grow">' + (x.res ? '<span class="res ' + x.cls + '">' + esc(x.res) + '</span> ' : '') +
-      (x.l ? '<a href="' + esc(x.l) + '" target="_blank" rel="noopener">' + esc(x.txt) + '</a>' : esc(x.txt)) + '</span></div>').join('') + '</div>';
+    w.map(line).join('').replace('<div class="gm">', '<div class="gm wx">') +
+    (q.length ? '<div class="qs">' + q.map(x => '<div' + (x.stale ? ' style="opacity:.55"' : '') + '><span>' + esc(x.n) + '</span><b>' + fmtNum(x.v, x.v >= 1000 ? 0 : 2) + (x.cur ? ' ' + x.cur : '') + '</b><i class="' + (x.ch > 0.05 ? 'up' : x.ch < -0.05 ? 'dn' : '') + '">' + fmtPct(x.ch) + '</i></div>').join('') + '</div>' : '') +
+    n.g.map(line).join('') + '</div>';
 }
 
 // ---------------------------------------------------------------------
@@ -758,13 +823,16 @@ function makeEdition(mode) {
   if (mode === 'other' && prev) prev.ids.forEach(id => { if (seen.indexOf(id) < 0) seen.push(id); });
   const shown = Object.assign(shownMap(t), Object.fromEntries(seen.map(id => [id, 1])));
   const prevItems = []; db.eds.filter(e => e.date !== t && e.by !== 'claude' && Date.now() - e.at < 4 * D).forEach(e => e.ids.forEach(id => { const it = db.items.find(i => i.id === id); if (it) prevItems.push(it); }));
-  const r = buildEdition(db.items, db.w, db.topics, { now: Date.now(), shown, react: db.react, muted: mutedMap(), size: db.settings.size, perTopic: db.settings.perTopic, maxAgeH: db.settings.maxAgeH, podcastAgeD: db.settings.podcastAgeD, surprises: surpriseCount(), follow: db.follow, prevItems });
+  const mag = db.settings.weekendMag !== false && isWeekend(Date.now());
+  const r = buildEdition(db.items, db.w, db.topics, { now: Date.now(), shown, react: db.react, muted: mutedMap(), follow: db.follow, prevItems, mag,
+    size: mag ? Math.max(6, Math.round(db.settings.size * 0.7)) : db.settings.size, perTopic: mag ? Math.min(2, db.settings.perTopic) : db.settings.perTopic,
+    maxAgeH: mag ? Math.max(72, db.settings.maxAgeH) : db.settings.maxAgeH, podcastAgeD: db.settings.podcastAgeD, surprises: surpriseCount() });
   // verfolgte Geschichten: zuletzt gesehen merken, nach 10 Tagen ohne Neues vergessen
   Object.values(r.meta).forEach(m => { const f = m.fol && db.follow.find(x => x.id === m.fol); if (f) f.last = Date.now(); });
   db.follow = db.follow.filter(f => Date.now() - (f.last || f.at) < 10 * D);
   if (mode === 'other' && r.ids.length < 3) return null;
   db.eds = db.eds.filter(e => !(e.date === t && e.by !== 'claude'));
-  const ed = { date: t, at: Date.now(), ids: r.ids, more: r.more, meta: r.meta, by: 'feeds', seen,
+  const ed = { date: t, at: Date.now(), ids: r.ids, more: r.more, meta: r.meta, by: 'feeds', seen, mag: mag ? 1 : undefined,
     prevAt: mode === 'refresh' && prev ? prev.at : 0 };
   db.eds.push(ed); db.eds = db.eds.slice(-60); saveAll();
   return ed;
@@ -783,7 +851,7 @@ async function refresh(rebuild) {
     const nNew = ed.prevAt ? ed.ids.filter(id => { const it = db.items.find(i => i.id === id); return it && it.f > ed.prevAt; }).length : 0;
     st.textContent = r.ok + ' von ' + r.total + ' Quellen erreicht · ' +
       (ed.prevAt && !r.added ? 'nichts Neues seit ' + new Date(ed.prevAt).toTimeString().slice(0, 5)
-        : r.added + (r.added === 1 ? ' neue Meldung' : ' neue Meldungen') + (ed.prevAt ? ', ' + (nNew ? (r.added === 1 ? 'in der Ausgabe (grün „Neu“)' : nNew + ' davon in der Ausgabe (grün „Neu“)') : 'keine wichtiger als die Ausgabe') : '')) + (r.pre ? ' · ' + r.pre + ' schon morgens geholt' : '') + (r.paid ? ' · ' + r.paid + ' hinter Bezahlschranke weggelassen' : '') + (r.ok < r.total ? ' · Details unter Themen' : '');
+        : r.added + (r.added === 1 ? ' neue Meldung' : ' neue Meldungen') + (ed.prevAt ? ', ' + (nNew ? (r.added === 1 ? 'in der Ausgabe (grün „Neu“)' : nNew + ' davon in der Ausgabe (grün „Neu“)') : 'keine wichtiger als die Ausgabe') : '')) + (r.pre ? ' · ' + r.pre + ' schon morgens geholt' : '') + (r.paid ? ' · ' + r.paid + ' hinter Bezahlschranke weggelassen' : '') + (r.ok < r.total ? ' · Details unter Themen' : '') + (janitor(db.sources, db.health, db.w, Date.now()).length ? ' · Hausmeister hat einen Vorschlag (Themen)' : '');
   } catch (e) { st.textContent = 'Abruf fehlgeschlagen: ' + e.message; }
   busy = false; viewEd = null; renderToday();
   prefetchTexts(todayEd());
@@ -826,7 +894,7 @@ function articleHtml(it, ed, lead, secLead) {
 function renderToday() {
   const ed = viewEd || todayEd() || db.eds.filter(e => e.date === ymd(Date.now())).pop();
   $('m-date').textContent = fmtDay(ed ? ed.date : ymd(Date.now()));
-  $('m-ed').textContent = ed ? (ed.by === 'claude' ? 'Ausgabe von Claude' : 'Ausgabe ' + new Date(ed.at).toTimeString().slice(0, 5)) : '';
+  $('m-ed').textContent = ed ? (ed.by === 'claude' ? 'Ausgabe von Claude' : (ed.mag ? 'Wochenend-Magazin ' : 'Ausgabe ') + new Date(ed.at).toTimeString().slice(0, 5)) : '';
   if (!ed) {
     $('paper').innerHTML = '<div class="empty">Noch keine Ausgabe für heute.<br><button class="primary" id="btn-first" style="margin-top:14px">Zeitung holen</button></div>';
     $('btn-first').onclick = () => refresh(true);
@@ -841,6 +909,11 @@ function renderToday() {
   if (!viewEd && ed.by !== 'claude') {
     if (ed.brief) h += '<div class="brief"><h4>Heute wichtig <small>Gemini Nano, auf dem Gerät</small></h4><p>' + esc(ed.brief) + '</p></div>';
     else if (items.length >= 4 && Nano.ready() && !briefFailed[ed.at]) { h += '<div class="brief wait"><h4>Heute wichtig</h4><p>✨ Gemini Nano liest die Ausgabe …</p></div>'; makeBrief(ed, items); }
+  }
+  if (!viewEd && ed.mag) {
+    const sts = weekStories(Date.now(), db.items, db.follow, db.eds).slice(0, 2);
+    if (sts.length) h += '<div class="glance mag"><h4>Geschichten der Woche</h4>' + sts.map(st => '<a href="#" data-week="1"><span title="Meldungen">' + st.items.length + '×</span><b class="grow" style="font-weight:600">' + esc(st.t) + '</b></a>' +
+      (dossiers[st.id] ? '<div class="small" style="padding:0 0 8px 74px;opacity:.85">' + esc(dossiers[st.id].x) + '</div>' : '')).join('') + '</div>';
   }
   // Sonntags: Hinweis auf den Wochenrueckblick
   if (!viewEd && new Date().getDay() === 0) h += '<div class="weekhint"><span class="grow"><b>Dein Wochenrückblick</b><div class="muted small">Was dir diese Woche gefallen hat</div></span><button class="small" id="btn-week">Ansehen</button></div>';
@@ -873,6 +946,7 @@ function renderToday() {
   };
   if ($('btn-back')) $('btn-back').onclick = () => { viewEd = null; tab('today'); };
   if ($('btn-week')) $('btn-week').onclick = () => tab('archive');
+  document.querySelectorAll('#paper [data-week]').forEach(a => a.onclick = e => { e.preventDefault(); tab('archive'); });
   watchDone(ed);
   document.querySelectorAll('#paper [data-jump]').forEach(b => b.onclick = e => { e.preventDefault(); const t = $(b.dataset.jump); if (t) window.scrollTo({ top: t.getBoundingClientRect().top + window.scrollY - 12, behavior: 'smooth' }); });
   document.querySelectorAll('#paper .art').forEach(el => {
@@ -1096,8 +1170,34 @@ function copyText(t) {
 // ---------------------------------------------------------------------
 // Themen, Gelerntes, Einstellungen
 // ---------------------------------------------------------------------
+/**
+ * Quellen-Hausmeister (rein, seit 2.3): tote Feeds (3+ Tage Fehler), eingeschlafene (7+ Tage
+ * nichts Neues) und ungeliebte (Quellen-Gewicht <= -1) als Vorschlag; "Behalten" ruht 14 Tage.
+ */
+function janitor(sources, health, W, now) {
+  const out = [];
+  sources.filter(x => x.on && !(x.keepUntil > now)).forEach(x => {
+    const h = health[x.id] || {};
+    if (h.ok === false && h.failSince && now - h.failSince >= 3 * D) out.push({ id: x.id, kind: 'dead', txt: 'seit ' + Math.floor((now - h.failSince) / D) + ' Tagen nicht erreichbar (' + (h.err || 'Fehler') + ')' });
+    else if (h.ok && h.since && now - h.since >= 7 * D && h.lastNew && now - h.lastNew >= 7 * D) out.push({ id: x.id, kind: 'sleep', txt: 'seit ' + Math.floor((now - h.lastNew) / D) + ' Tagen nichts Neues' });
+    else if ((W.source[x.id] || 0) <= -1) out.push({ id: x.id, kind: 'dislike', txt: 'du klickst sie oft weg (' + String(W.source[x.id]).replace('.', ',') + ')' });
+  });
+  return out;
+}
+function janitorHtml() {
+  const list = janitor(db.sources, db.health, db.w, Date.now());
+  if (!list.length) return '';
+  const ic = { dead: '⚠️', sleep: '💤', dislike: '👎' };
+  return '<h2 class="sec">Quellen-Hausmeister</h2><div class="card" id="janitor">' + list.map(j => { const x = db.sources.find(s => s.id === j.id); const tp = topicById(x.topic) || { name: x.topic };
+    return '<div class="jn"><div><b>' + ic[j.kind] + ' ' + esc(x.name) + '</b> <span class="muted small">' + esc(tp.name) + '</span></div><div class="small">' + esc(j.txt) + '</div>' +
+      '<div class="row" style="margin-top:6px"><button class="small grow" data-jmute="' + x.id + '">Stummschalten</button><button class="small ghost grow" data-jkeep="' + x.id + '">Behalten</button><button class="small ghost grow" data-jadd="' + x.topic + '">+ Ersatz</button></div></div>'; }).join('') + '</div>';
+}
 function sigWeek() { let n = 0; Object.values(db.sig).forEach(x => { if (Date.now() - x.at < 7 * D) n += x.t.length; }); return n; }
 function renderTopics() {
+  $('janitor-wrap').innerHTML = janitorHtml();
+  document.querySelectorAll('#janitor [data-jmute]').forEach(b => b.onclick = () => { const x = db.sources.find(s => s.id === b.dataset.jmute); x.on = false; saveAll(); toast(x.name + ' ist stumm'); renderTopics(); });
+  document.querySelectorAll('#janitor [data-jkeep]').forEach(b => b.onclick = () => { const x = db.sources.find(s => s.id === b.dataset.jkeep); x.keepUntil = Date.now() + 14 * D; saveAll(); toast('Behalten – ich frage in 14 Tagen wieder'); renderTopics(); });
+  document.querySelectorAll('#janitor [data-jadd]').forEach(b => b.onclick = () => { const t = topicById(b.dataset.jadd); if (t) addSourceDialog(t); });
   $('topics').innerHTML = db.topics.map((t, i) => {
     const srcs = db.sources.filter(s => s.topic === t.id);
     const w = db.w.topic[t.id] || 0;
@@ -1135,7 +1235,10 @@ function renderTopics() {
   $('settings').innerHTML = '<div class="row"><span class="grow">Meldungen pro Ausgabe</span><select id="st-size" style="width:90px">' + [8, 10, 12, 15, 20].map(v => '<option' + (v === s.size ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></div>' +
     '<div class="row" style="margin-top:8px"><span class="grow">Höchstens je Thema</span><select id="st-per" style="width:90px">' + [2, 3, 4, 5].map(v => '<option' + (v === s.perTopic ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></div>' +
     '<div class="row" style="margin-top:8px"><span class="grow">Überraschungen<div class="muted small">passt sich an deine Daumen an, gerade ' + surpriseCount() + '</div></span><select id="st-sur" style="width:90px">' + [0, 1, 2, 3, 4, 5].map(v => '<option' + (v === s.surprises ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></div>' +
-    '<div class="row" style="margin-top:12px"><span class="grow">Zahlen des Morgens<div class="muted small">Kurse, FC Bayern, die Deutschen in der NBA, Baskets, heute im Free-TV oder bei Prime</div></span><input type="checkbox" id="st-num" style="width:auto"' + (s.numbers ? ' checked' : '') + '></div>' +
+    '<div class="row" style="margin-top:12px"><span class="grow">Zahlen des Morgens<div class="muted small">Wetter, Kurse, FC Bayern, die Deutschen in der NBA, Baskets, heute im Free-TV oder bei Prime</div></span><input type="checkbox" id="st-num" style="width:auto"' + (s.numbers ? ' checked' : '') + '></div>' +
+    '<div class="row" style="margin-top:6px;padding-left:12px"><span class="grow small">Wetter ' + WX.name + ' mit DWD-Warnungen</span><input type="checkbox" id="st-wx" style="width:auto"' + (s.weather !== false ? ' checked' : '') + '></div>' +
+    '<div class="row" style="margin-top:6px;padding-left:12px"><span class="grow small">Kurse (MSCI World, DAX, Nasdaq, BTC, ETH)</span><input type="checkbox" id="st-q" style="width:auto"' + (s.quotes !== false ? ' checked' : '') + '></div>' +
+    '<div class="row" style="margin-top:12px"><span class="grow">Wochenend-Magazin<div class="muted small">Sa/So weniger Meldungen, mehr zum Lesen und Hören</div></span><input type="checkbox" id="st-mag" style="width:auto"' + (s.weekendMag !== false ? ' checked' : '') + '></div>' +
     '<div class="row" style="margin-top:12px"><span class="grow">Morgenausgabe mit Benachrichtigung<div class="muted small">holt die Feeds vorab, Zeitung ist beim Öffnen fertig</div></span><input type="checkbox" id="st-morn" style="width:auto"' + (s.morning ? ' checked' : '') + '></div>' +
     '<div class="row" style="margin-top:6px"><span class="grow">Uhrzeit</span><input type="time" id="st-mtime" style="width:120px" value="' + String(s.mHour).padStart(2, '0') + ':' + String(s.mMin).padStart(2, '0') + '"></div>' +
     '<div class="row" style="margin-top:12px"><span class="grow">Kurzfassungen (Gemini Nano, auf dem Gerät)<div class="muted small" id="st-nano-st">' + esc(nanoLabel()) + '</div></span>' + (Nano.status() === 'herunterladbar' ? '<button class="small" id="st-nano-dl">Modell laden</button>' : '') + '</div>' +
@@ -1146,6 +1249,9 @@ function renderTopics() {
   $('st-theme').onchange = e => { s.theme = e.target.value; saveAll(); applyTheme(); };
   $('st-sur').onchange = e => { s.surprises = +e.target.value; saveAll(); renderTopics(); };
   $('st-num').onchange = e => { s.numbers = e.target.checked; saveAll(); syncMorning(); if (s.numbers && !db.nums) fetchNumbers(false).then(() => renderToday()).catch(() => {}); };
+  $('st-wx').onchange = e => { s.weather = e.target.checked; saveAll(); };
+  $('st-q').onchange = e => { s.quotes = e.target.checked; saveAll(); };
+  $('st-mag').onchange = e => { s.weekendMag = e.target.checked; saveAll(); };
   $('st-morn').onchange = e => { s.morning = e.target.checked; saveAll(); syncMorning(s.morning); };
   $('st-mtime').onchange = e => { const m = /^(\d{1,2}):(\d{2})/.exec(e.target.value); if (!m) return; s.mHour = +m[1]; s.mMin = +m[2]; saveAll(); syncMorning(); };
   if ($('st-nano-dl')) $('st-nano-dl').onclick = () => { bridge.aiDownload(); toast('Gemini Nano wird geladen (über Android, kann dauern)'); };
@@ -1474,6 +1580,19 @@ window.mbTests = function () {
   const wst = weekStories(nw, wsI, [{ id: 'f9', t: 'Musiala verlängert beim FC Bayern', w: words('Musiala verlängert beim FC Bayern') }], []);
   t('Dossier: Geschichte mit 2 Meldungen in Reihenfolge', wst.length + ' ' + wst[0].items.map(i => i.id).join(','), '1 w1,w2');
   t('Dossier: Auftrag nennt Meldungen', dossierPrompt(wst[0]).indexOf('Musiala unterschreibt beim FC Bayern bis 2031') > 0, true);
+  // 2.3: Wetter, Warnungen, Magazin, Hausmeister
+  const omj = { daily: { time: ['2026-12-10', '2026-12-11'], temperature_2m_max: [3.1, 7.7], temperature_2m_min: [-0.9, 3.1], precipitation_probability_max: [100, 40], precipitation_sum: [5, 0.1], weather_code: [77, 3], wind_gusts_10m_max: [38.9, 55] },
+    hourly: { time: ['2026-12-10T07:00', '2026-12-10T08:00', '2026-12-10T15:00', '2026-12-11T09:00'], precipitation_probability: [10, 20, 90, 0], precipitation: [0, 0, 1.2, 0] } };
+  const at7 = new Date(2026, 11, 10, 7, 5).getTime(), at19 = new Date(2026, 11, 10, 19, 0).getTime();
+  t('Wetter: heute mit Regenbeginn', parseWeather(omj, at7).txt, 'Heute in Bergtheim: −1 bis 3°, Schnee, 5 mm (100 %) · nass ab 15 Uhr');
+  t('Wetter: abends fuer morgen, Boeen', parseWeather(omj, at19).txt, 'Morgen in Bergtheim: 3 bis 8°, bedeckt, Böen 55 km/h');
+  t('Wetter: kaputt', parseWeather({}, at7), null);
+  const al = parseAlerts({ alerts: [{ event_de: 'GLÄTTE', severity: 'minor', onset: '2026-12-10T05:00:00+01:00', expires: '2026-12-10T10:00:00+01:00' }, { event_de: 'STURMBÖEN', severity: 'moderate', onset: '2026-12-12T05:00:00+01:00', expires: '2026-12-12T10:00:00+01:00' }] }, at7);
+  t('Warnung: nur heute, lesbar', al.length + ' ' + al[0].txt, '1 DWD: Glätte bis Do 10:00');
+  t('Magazin: Podcast und Wissen vor Ticker', magBonus({ pod: 1, src: 'huberman', t: 'Folge' }) > 1.5 && magBonus({ src: 'x', t: 'Liveblog: +++ Neues +++' }) < 0, true);
+  const nj = Date.now(), jl = janitor([{ id: 'a', on: true }, { id: 'b', on: true }, { id: 'c', on: true }, { id: 'd', on: true, keepUntil: nj + D }, { id: 'e', on: false }],
+    { a: { ok: false, err: 'HTTP 404', failSince: nj - 4 * D }, b: { ok: true, since: nj - 20 * D, lastNew: nj - 9 * D }, d: { ok: false, failSince: nj - 9 * D }, e: { ok: false, failSince: nj - 9 * D } }, { source: { c: -1.2 } }, nj);
+  t('Hausmeister: tot, eingeschlafen, ungeliebt; Behalten und Stumme ruhen', jl.map(j => j.id + j.kind).join(' '), 'adead bsleep cdislike');
   t('Baskets: Uhrzeit ist kein Ergebnis', basketsLine([{ topic: 'baskets', t: 'Anwurf 20:30 Uhr', d: nb }], nb), null);
   const fails = r.filter(x => x.indexOf('FAIL') === 0).length;
   console.log(r.join('\n') + '\n' + (r.length - fails) + '/' + r.length + ' OK');

@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.3 (2026-12-09)
+
+- **Wetter für Bergtheim** als erste Zeile der Zahlen des Morgens (Open-Meteo): Tiefst- und
+  Höchstwert, Wetterlage, Regenmenge mit Wahrscheinlichkeit, „nass ab … Uhr“, Böen ab
+  50 km/h; nach 18 Uhr für morgen. Amtliche DWD-Warnungen (Bright Sky) als eigene Zeile.
+  Wetter und Kurse einzeln abschaltbar.
+- **Prime-Topspiel**: Der Stream-Kalender meldet dienstags bei CL-Spielen deutscher Teams
+  „vielleicht Prime Video (Dienstags-Topspiel)“; Morgenblatt zeigt das ehrlich als „vielleicht“.
+- **Wochenend-Magazin** (Sa/So, abschaltbar): etwa 70 % der Meldungen, höchstens zwei pro
+  Thema, bis 72 h alt; Podcasts, Wissen und lange Texte nach vorn, Ticker nach hinten;
+  oben die Geschichten der Woche mit Dossier.
+- **Quellen-Hausmeister** unter Themen: Quellen, die seit 3 Tagen nicht erreichbar sind, seit
+  7 Tagen nichts Neues bringen oder oft weggeklickt werden (Gewicht ≤ −1), mit Stummschalten,
+  Behalten (ruht 14 Tage) und Ersatz.
+
 ## 2.2 (2026-12-09)
 
 - **Lernen ohne Daumen**: Lesemodus (0,4), bis unten gelesen (0,3), Original geöffnet (0,4),
