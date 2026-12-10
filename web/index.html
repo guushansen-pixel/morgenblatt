@@ -78,6 +78,11 @@ h2.sec { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color
 .qs i.up { color: var(--good); } .qs i.dn { color: var(--bad); }
 .gm { display: flex; gap: 8px; align-items: baseline; padding: 7px 2px 0; margin-top: 7px; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.35; }
 .gm + .gm { margin-top: 0; }
+.gm.form { border-top: none; margin-top: 0; padding-top: 0; padding-bottom: 8px; line-height: 1.35; }
+.gm.form + .gm.wx { border-top: 1px solid var(--line); padding-top: 8px; }
+.qs div[data-q] { cursor: pointer; } .qs div.on { outline: 2px solid var(--acc); }
+.why { margin: 8px 0 2px; padding: 8px 10px; background: var(--chip); border-radius: 10px; font-size: 14px; }
+.why p { margin: 4px 0; } .why ul { margin: 4px 0 0; padding-left: 18px; } .why li { margin: 2px 0; }
 .gm.wx { border-top: none; margin-top: 0; padding-top: 0; padding-bottom: 8px; font-size: 15px; }
 .gm.wx + .qs, .gm + .qs { margin-top: 6px; }
 .gm .ic { flex: 0 0 18px; }
@@ -288,7 +293,8 @@ const SEED_SOURCES = [
 const DEFAULT_SETTINGS = { size: 12, perTopic: 3, theme: 'auto', maxAgeH: 36, podcastAgeD: 10,
   surprises: 3, morning: true, mHour: 7, mMin: 0,         // seit 2.0
   numbers: true,                                          // seit 2.1: Kurse und Ergebnisse oben
-  quotes: true, weather: true, weekendMag: true };        // seit 2.3: Kurse abschaltbar, Wetter, Wochenend-Magazin
+  quotes: true, weather: true, weekendMag: true,          // seit 2.3
+  cal: true, form: true };                                // seit 2.4: Termine des Tages, Tagesform aus HealthLog        // seit 2.3: Kurse abschaltbar, Wetter, Wochenend-Magazin
 const SEED_VER = 2;       // 2 = Ueberraschungs-Pool; neue Seed-Quellen kommen per Migration dazu
 const PER_SOURCE = 2;     // hoechstens 2 Meldungen einer Quelle je Rubrik (Vielfalt)
 
@@ -639,7 +645,7 @@ async function fetchAll(onProgress, usePre) {
 // Zahlen des Morgens (seit 2.1): Kurse und Ergebnisse, alles kostenlos und ohne Schluessel
 // ---------------------------------------------------------------------
 const QUOTES = [   // Yahoo-Chart (Kurs + Tagesveraenderung); Krypto ueber CoinGecko
-  ['MSCI World', 'EUNL.DE', '€'], ['DAX', '^GDAXI', ''], ['Nasdaq 100', '^NDX', ''],
+  ['MSCI World', 'EUNL.DE', '€'], ['DAX', '^GDAXI', ''], ['Nasdaq 100', '^NDX', ''], ['KOSPI', '^KS11', ''],   // KOSPI seit 2.4: Tech-Indikator (Samsung, SK Hynix = Chip-Zyklus)
 ];
 const CG_URL = 'https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum&vs_currencies=eur&include_24hr_change=true';
 const yahooUrl = sym => 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(sym) + '?range=5d&interval=1d';
@@ -707,6 +713,89 @@ function parseAlerts(j, now) {
     .map(a => { const ev = String(a.event_de || a.headline_de || 'Warnung').toLowerCase().replace(/(^|[\s-])\S/g, m => m.toUpperCase());
       return { at: now, ic: (sev[a.severity] || 0) >= 3 ? '🟥' : '⚠️', res: '', cls: (sev[a.severity] || 0) >= 2 ? 'l' : '', txt: 'DWD: ' + ev + (a.expires ? ' bis ' + hm(Date.parse(a.expires)) : '') }; });
 }
+// Termine des Tages (seit 2.4): Wirtschaftskalender (ForexFactory-Wochendatei, drosselt streng:
+// hoechstens alle 20 h holen) und Quartalszahlen grosser US-Firmen (Nasdaq-Kalender)
+const FF_URL = 'https://nfs.faireconomy.media/ff_calendar_thisweek.json';
+const nqUrl = d => 'https://api.nasdaq.com/api/calendar/earnings?date=' + d;
+const EV_DE = [
+  [/core pce/i, 'US-Kerninflation (PCE)'], [/pce/i, 'US-Inflation (PCE)'], [/core cpi/i, 'US-Kerninflation (VPI)'], [/cpi/i, 'Inflation (VPI)'],
+  [/ppi/i, 'Erzeugerpreise'], [/non-farm|nfp/i, 'US-Arbeitsmarktbericht'], [/unemployment claims/i, 'US-Erstanträge'], [/unemployment rate/i, 'Arbeitslosenquote'],
+  [/federal funds rate|fomc statement/i, 'Fed-Zinsentscheid'], [/fomc press conference/i, 'Fed-Pressekonferenz'], [/fomc.*minutes/i, 'Fed-Protokoll'],
+  [/main refinancing rate|monetary policy statement/i, 'EZB-Zinsentscheid'], [/ecb press conference/i, 'EZB-Pressekonferenz'],
+  [/(fed )?chair.*speaks|powell/i, 'Fed-Chef spricht'], [/lagarde|ecb president/i, 'EZB-Chefin spricht'],
+  [/gdp/i, 'BIP'], [/retail sales/i, 'Einzelhandelsumsatz'], [/ism manufacturing/i, 'ISM Industrie'], [/ism services/i, 'ISM Dienste'],
+  [/ifo/i, 'ifo-Geschäftsklima'], [/zew/i, 'ZEW-Konjunktur'], [/flash manufacturing pmi/i, 'Einkaufsmanager Industrie'], [/flash services pmi/i, 'Einkaufsmanager Dienste'],
+  [/consumer confidence|consumer sentiment/i, 'Verbraucherstimmung'], [/jolts/i, 'US-Stellenangebote'],
+];
+/** Wichtige Termine (rein): nur hohe Bedeutung, USA und Euroraum, Berliner Tag von now; gleiche Zeit + Name nur einmal. */
+function parseEvents(j, now) {
+  if (!Array.isArray(j)) return [];
+  const day = ymd(now), seen = {};
+  return j.filter(x => x && x.impact === 'High' && (x.country === 'USD' || x.country === 'EUR') && ymd(Date.parse(x.date)) === day)
+    .sort((a, b) => Date.parse(a.date) - Date.parse(b.date))
+    .map(x => { const de = (EV_DE.find(e => e[0].test(x.title)) || [0, x.title])[1], name = (x.country === 'USD' && !/^(US|Fed)/.test(de) ? 'US-' : x.country === 'EUR' && !/^EZB/.test(de) ? 'Euroraum ' : '') + de;
+      const t = Date.parse(x.date), d = new Date(t), allDay = d.getHours() === 0 && d.getMinutes() === 0;
+      return { t: allDay ? '' : hm(t).slice(3), txt: name }; })
+    .filter(e => { const k = e.t + e.txt; if (seen[k]) return false; seen[k] = 1; return true; }).slice(0, 4);
+}
+/** Quartalszahlen (rein): Boersenwert >= 50 Mrd. $, groesste zuerst, hoechstens 4. */
+function parseEarnings(j) {
+  const rows = (j && j.data && j.data.rows) || [];
+  const cap = r => +String(r.marketCap || '').replace(/[^0-9]/g, '') || 0;
+  const short = n => String(n || '').replace(/,?\s+(Incorporated|Inc\.?|Corporation|Corp\.?|Company|Co\.|Holdings?|Ltd\.?|plc|N\.V\.|S\.A\.|AG|Group|Wholesale|Technologies|Systems|Class [A-C])\b.*$/i, '').replace(/,?\s+(Inc\.?|Corp\.?)$/i, '').trim();
+  return rows.filter(r => cap(r) >= 50e9).sort((a, b) => cap(b) - cap(a)).slice(0, 4)
+    .map(r => short(r.name) + (/pre-market/.test(r.time) ? ' (vorbörslich)' : /after-hours/.test(r.time) ? ' (nachbörslich)' : ''));
+}
+// "Warum bewegt sich das?" (seit 2.4): Tipp auf eine Kurs-Kachel
+const WHY_KW = {
+  'MSCI World': ['Aktien', 'Börse', 'Märkte', 'Wall Street', 'Fed', 'Zins', 'Rezession', 'Welt'], 'DAX': ['DAX', 'Frankfurt', 'deutsche Aktien', 'Börse', 'EZB'],
+  'Nasdaq 100': ['Nasdaq', 'Tech', 'Nvidia', 'Apple', 'Microsoft', 'KI-Aktien', 'AI trade', 'Wall Street', 'Chip', 'Broadcom', 'Oracle'],
+  'KOSPI': ['KOSPI', 'Samsung', 'SK Hynix', 'Korea', 'Chip', 'Halbleiter', 'Speicher', 'HBM', 'Nvidia'],
+  'Bitcoin': ['Bitcoin', 'BTC', 'Krypto', 'Crypto', 'ETF'], 'Ethereum': ['Ethereum', 'ETH', 'Krypto', 'Crypto'],
+};
+/** Passende Meldungen der letzten 36 h zu einem Kurs (rein): nach Treffern, hoechstens 6. */
+const whyHit = (txt, k) => k.length >= 4 ? txt.toLowerCase().indexOf(k.toLowerCase()) >= 0 : hasWord(txt, k);   // Chip-Aktien, Halbleiterwerte
+function whyItems(name, items, now) {
+  const kw = WHY_KW[name] || [name];
+  return items.filter(it => now - (it.d || it.f || 0) < 36 * H && ['boerse', 'krypto', 'ki', 'welt'].indexOf(it.topic) >= 0)
+    .map(it => ({ it, n: kw.filter(k => whyHit(it.t + ' ' + (it.s || ''), k)).length + (whyHit(it.t, kw[0]) ? 1 : 0) }))
+    .filter(x => x.n > 0).sort((a, b) => b.n - a.n || (b.it.d || 0) - (a.it.d || 0)).slice(0, 6).map(x => x.it);
+}
+function whyPrompt(q, list) {
+  return 'Erkläre in höchstens zwei kurzen Sätzen auf Deutsch, warum sich ' + q.n + ' zuletzt um ' + fmtPct(q.ch) + ' bewegt hat. Stütze dich nur auf die folgenden Schlagzeilen. ' +
+    'Wenn sie die Bewegung nicht erklären, sage das ehrlich. Keine Anlageempfehlung, keine Prognose, keine Einleitung.\n\nSchlagzeilen:\n' +
+    list.map(it => '- ' + it.t + (it.s && it.s !== it.t ? ': ' + it.s.slice(0, 140) : '')).join('\n');
+}
+const whyOpen = { n: null }, whyCache = {};
+function whyHtml(n) {
+  const q = whyOpen.n && n.q.find(x => x.n === whyOpen.n); if (!q) return '';
+  const key = q.n + '|' + n.at, list = whyItems(q.n, db.items, Date.now()), c = whyCache[key];
+  let h = '<div class="why"><b>' + esc(q.n) + ' ' + fmtPct(q.ch) + ' – warum?</b>';
+  if (c && c.x) h += '<p>' + esc(c.x) + ' <small class="muted">Gemini Nano, nur aus den Schlagzeilen</small></p>';
+  else if (list.length && Nano.ready() && !(c && c.fail)) { h += '<p class="muted">✨ Gemini Nano liest die Schlagzeilen …</p>'; makeWhy(q, list, key); }
+  else if (!list.length) h += '<p class="muted">Keine passende Meldung in den letzten 36 Stunden.</p>';
+  else h += '<p class="muted">Passende Meldungen:</p>';
+  if (list.length) h += '<ul>' + list.slice(0, 3).map(it => '<li>' + (it.l ? '<a href="' + esc(it.l) + '" target="_blank" rel="noopener">' + esc(it.t) + '</a>' : esc(it.t)) + '</li>').join('') + '</ul>';
+  return h + '</div>';
+}
+async function makeWhy(q, list, key) {
+  if (whyCache[key]) return; whyCache[key] = { run: 1 };
+  try { const out = String(await Nano.prompt(whyPrompt(q, list))).trim(); if (!out) throw new Error('leer'); whyCache[key] = { x: out.replace(/^\s*[-*•]\s*/gm, '').replace(/\n+/g, ' ') }; }
+  catch (e) { whyCache[key] = { fail: 1 }; }
+  if ($('s-today').classList.contains('active') && !viewEd) { const y = window.scrollY; renderToday(); window.scrollTo(0, y); }
+}
+function calLines(ev, er) {
+  const out = [];
+  if (ev.length) out.push({ ic: '📅', res: '', cls: '', txt: 'Heute: ' + ev.map(e => (e.t ? e.t + ' ' : '') + e.txt).join(' · ') });
+  if (er.length) out.push({ ic: '📊', res: '', cls: '', txt: 'Zahlen heute: ' + er.join(', ') });
+  return out;
+}
+async function fetchFF(J, now) {
+  const c = load('morgenblatt.ffcal.v1', null);
+  if (c && now - c.at < 20 * H && new Date(c.at).getDay() <= new Date(now).getDay() && now - c.at < 6 * D) return c.j;
+  try { const j = await J(FF_URL); if (Array.isArray(j)) { store('morgenblatt.ffcal.v1', { at: now, j }); return j; } } catch (e) { }
+  return c ? c.j : null;
+}
 function numberUrls() { return [CG_URL, OLDB_BAYERN, SK_URL, OM_URL, BS_URL].concat(QUOTES.map(q => yahooUrl(q[1])), NBA_IDS.map(x => gamelogUrl(x[1]))); }
 const fmtNum = (v, d) => Number(v).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
 const fmtPct = ch => (ch > 0 ? '+' : ch < 0 ? '−' : '±') + fmtNum(Math.abs(ch), 1) + ' %';
@@ -769,7 +858,7 @@ async function fetchNumbers(usePre) {
   const now = Date.now(), J = url => getText(url, usePre).then(t => JSON.parse(t));
   // alle Abrufe sofort starten (Vorab-Cache wird danach geleert)
   const pCg = J(CG_URL).catch(() => null), pY = QUOTES.map(q => J(yahooUrl(q[1])).catch(() => null)),
-    pB = J(OLDB_BAYERN).catch(() => null), pT = J(SK_URL).catch(() => null), pW = J(OM_URL).catch(() => null), pA = J(BS_URL).catch(() => null), pN = NBA_IDS.map(x => J(gamelogUrl(x[1])).catch(() => null));
+    pB = J(OLDB_BAYERN).catch(() => null), pT = J(SK_URL).catch(() => null), pW = J(OM_URL).catch(() => null), pA = J(BS_URL).catch(() => null), pE = db.settings.cal !== false ? J(nqUrl(ymd(now))).catch(() => null) : null, pF = db.settings.cal !== false ? fetchFF(J, now) : null, pN = NBA_IDS.map(x => J(gamelogUrl(x[1])).catch(() => null));
   const old = db.nums || { q: [], g: [] }, q = [], g = [];
   (await Promise.all(pY)).forEach((j, i) => { const r = parseYahoo(j, QUOTES[i][0], QUOTES[i][2]); if (r) q.push(r); });
   parseCoingecko(await pCg).forEach(r => q.push(r));
@@ -782,18 +871,68 @@ async function fetchNumbers(usePre) {
   tvGames(await pT, now).forEach(x => g.push(x));
   const w = []; const wx = parseWeather(await pW, now); if (wx) w.push(wx); parseAlerts(await pA, now).forEach(x => w.push(x));
   if (!w.length && old.w) old.w.forEach(x => { if (now - x.at < 12 * H) w.push(x); });   // Netzfehler: alte Wetterzeile bis 12 h
-  db.nums = { at: now, q, g, w }; store(K.nums, db.nums);
+  const cal = calLines(parseEvents(await pF, now), parseEarnings(await pE));
+  db.nums = { at: now, q, g, w, cal }; store(K.nums, db.nums);
   return db.nums;
 }
+// Tagesform (seit 2.4): Oura-Werte ueber HealthLogs Briefkasten (ab HealthLog 2.5), Kurzanalyse nach Regeln
+let oura = load('morgenblatt.oura.v1', null), ouraAsked = 0;
+function askOura() {
+  if (db.settings.form === false || !bridge || !bridge.ouraMorning) return;
+  const t = Date.now(); if (t - ouraAsked < 2 * 60000) return;
+  if (oura && oura.days && oura.days[ymd(t)] && oura.days[ymd(t)].readiness != null && t - oura.at < 3 * H) return;
+  ouraAsked = t; bridge.ouraMorning();
+}
+window.mbOura = function (json) {
+  let j = null; try { j = JSON.parse(json); } catch (e) { }
+  if (j && j.days) { oura = { at: Date.now(), days: j.days }; store('morgenblatt.oura.v1', oura); }
+  else if (j && j.error) oura = Object.assign({}, oura || {}, { err: j.error });
+  if ($('s-today').classList.contains('active') && !viewEd) { const y = window.scrollY; renderToday(); window.scrollTo(0, y); }
+};
+const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+/** Tagesform (rein): Zeile plus Kurzanalyse gegen den Schnitt der 14 Naechte davor. null ohne Daten. */
+function formFacts(days, today) {
+  if (!days) return null;
+  const d = days[today];
+  if (!d || d.readiness == null && d.schlaf_h == null) return { line: 'Letzte Nacht ist noch nicht bei Oura – Oura-App kurz öffnen, dann neu laden.', note: '', wait: 1 };
+  const prev = Object.keys(days).filter(k => k < today).sort().slice(-14).map(k => days[k]);
+  const base = k => { const v = prev.map(x => x[k]).filter(x => typeof x === 'number'); return v.length >= 5 ? avg(v) : null; };
+  const h = v => Math.floor(v) + ':' + String(Math.round((v % 1) * 60)).padStart(2, '0');
+  const parts = [];
+  if (d.readiness != null) parts.push('Readiness ' + d.readiness);
+  if (d.schlaf_h != null) parts.push('Schlaf ' + h(d.schlaf_h) + (d.schlafscore != null ? ' (' + d.schlafscore + ')' : ''));
+  if (d.hrv != null) parts.push('HRV ' + d.hrv);
+  if (d.ruhepuls != null) parts.push('Ruhepuls ' + d.ruhepuls);
+  const why = [], bh = base('hrv'), br = base('ruhepuls'), bs = base('schlaf_h');
+  let hrvPct = 0, rhrD = 0;
+  if (bh && d.hrv != null) { hrvPct = Math.round((d.hrv / bh - 1) * 100); if (Math.abs(hrvPct) >= 8) why.push('HRV ' + Math.abs(hrvPct) + ' % ' + (hrvPct > 0 ? 'über' : 'unter') + ' deinem Schnitt'); }
+  if (br && d.ruhepuls != null) { rhrD = Math.round(d.ruhepuls - br); if (Math.abs(rhrD) >= 3) why.push('Ruhepuls ' + Math.abs(rhrD) + ' Schläge ' + (rhrD > 0 ? 'höher' : 'tiefer') + ' als üblich'); }
+  if (bs && d.schlaf_h != null) { const m = Math.round((d.schlaf_h - bs) * 60); if (Math.abs(m) >= 30) why.push(Math.abs(m) + ' min ' + (m > 0 ? 'mehr' : 'weniger') + ' Schlaf als üblich'); }
+  if (d.temp_abw != null && d.temp_abw >= 0.5) why.push('Temperatur +' + String(d.temp_abw).replace('.', ',') + ' °C');
+  const r = d.readiness;
+  const lage = r == null ? 'Tagesform' : r >= 85 ? 'Gut erholt' : r >= 70 ? 'Solide erholt' : 'Eher knapp erholt';
+  let tipp = '';
+  if (d.temp_abw != null && d.temp_abw >= 0.5) tipp = 'Auf einen Infekt achten, heute eher schonen.';
+  else if ((r != null && r < 70) || (hrvPct <= -15 && rhrD >= 3)) tipp = 'Heute eher locker trainieren und früher ins Bett.';
+  else if (r != null && r >= 85 && hrvPct > -8) tipp = 'Guter Tag für hartes Training.';
+  const note = lage + (why.length ? ': ' + why.join(', ') + '.' : prev.length >= 5 ? ': alles im üblichen Bereich.' : '.') + (tipp ? ' ' + tipp : '');
+  return { line: parts.join(' · '), note };
+}
+function formHtml() {
+  if (db.settings.form === false || !oura || !oura.days) return '';
+  const f = formFacts(oura.days, ymd(Date.now())); if (!f) return '';
+  return '<div class="gm form"><span class="ic">💍</span><span class="grow"><b>' + esc(f.line) + '</b>' + (f.note ? '<br><span class="small">' + esc(f.note) + '</span>' : '') + '</span></div>';
+}
 function numbersHtml(n) {
-  if (!n || !db.settings.numbers) return '';
+  if (!n || !db.settings.numbers) return formHtml() ? '<div class="nums"><h4>Tagesform</h4>' + formHtml() + '</div>' : '';
   const st = db.settings, q = st.quotes === false ? [] : n.q, w = st.weather === false ? [] : (n.w || []);
   if (!q.length && !n.g.length && !w.length) return '';
   const line = x => '<div class="gm"><span class="ic">' + x.ic + '</span><span class="grow">' + (x.res ? '<span class="res ' + x.cls + '">' + esc(x.res) + '</span> ' : '') +
     (x.l ? '<a href="' + esc(x.l) + '" target="_blank" rel="noopener">' + esc(x.txt) + '</a>' : x.cls && !x.res ? '<span class="res ' + x.cls + '" style="font-weight:600">' + esc(x.txt) + '</span>' : esc(x.txt)) + '</span></div>';
   return '<div class="nums"><h4>Zahlen des Morgens <small>' + hm(n.at).slice(3) + '</small></h4>' +
-    w.map(line).join('').replace('<div class="gm">', '<div class="gm wx">') +
-    (q.length ? '<div class="qs">' + q.map(x => '<div' + (x.stale ? ' style="opacity:.55"' : '') + '><span>' + esc(x.n) + '</span><b>' + fmtNum(x.v, x.v >= 1000 ? 0 : 2) + (x.cur ? ' ' + x.cur : '') + '</b><i class="' + (x.ch > 0.05 ? 'up' : x.ch < -0.05 ? 'dn' : '') + '">' + fmtPct(x.ch) + '</i></div>').join('') + '</div>' : '') +
+    formHtml() + w.map(line).join('').replace('<div class="gm">', '<div class="gm wx">') +
+    (q.length ? '<div class="qs">' + q.map(x => '<div data-q="' + esc(x.n) + '"' + (x.n === whyOpen.n ? ' class="on"' : '') + (x.stale ? ' style="opacity:.55"' : '') + '><span>' + esc(x.n) + '</span><b>' + fmtNum(x.v, x.v >= 1000 ? 0 : 2) + (x.cur ? ' ' + x.cur : '') + '</b><i class="' + (x.ch > 0.05 ? 'up' : x.ch < -0.05 ? 'dn' : '') + '">' + fmtPct(x.ch) + '</i></div>').join('') + '</div>' : '') +
+    (q.length ? whyHtml(n) : '') + (st.cal === false ? '' : (n.cal || []).map(line).join('')) +
     n.g.map(line).join('') + '</div>';
 }
 
@@ -905,7 +1044,7 @@ function renderToday() {
   const order = db.topics.map(t => t.id);
   items.sort((a, b) => (order.indexOf(a.topic) + 99) % 99 - (order.indexOf(b.topic) + 99) % 99);
   const secName = it => { const tp = topicById(it.topic) || { name: it.topic }; return tp.surprise ? 'Zum Schluss' : tp.name; };
-  if (!viewEd) h += numbersHtml(db.nums);
+  if (!viewEd) { h += numbersHtml(db.nums); askOura(); }
   if (!viewEd && ed.by !== 'claude') {
     if (ed.brief) h += '<div class="brief"><h4>Heute wichtig <small>Gemini Nano, auf dem Gerät</small></h4><p>' + esc(ed.brief) + '</p></div>';
     else if (items.length >= 4 && Nano.ready() && !briefFailed[ed.at]) { h += '<div class="brief wait"><h4>Heute wichtig</h4><p>✨ Gemini Nano liest die Ausgabe …</p></div>'; makeBrief(ed, items); }
@@ -946,6 +1085,7 @@ function renderToday() {
   };
   if ($('btn-back')) $('btn-back').onclick = () => { viewEd = null; tab('today'); };
   if ($('btn-week')) $('btn-week').onclick = () => tab('archive');
+  document.querySelectorAll('#paper [data-q]').forEach(d => d.onclick = () => { whyOpen.n = whyOpen.n === d.dataset.q ? null : d.dataset.q; const y = window.scrollY; renderToday(); window.scrollTo(0, y); });
   document.querySelectorAll('#paper [data-week]').forEach(a => a.onclick = e => { e.preventDefault(); tab('archive'); });
   watchDone(ed);
   document.querySelectorAll('#paper [data-jump]').forEach(b => b.onclick = e => { e.preventDefault(); const t = $(b.dataset.jump); if (t) window.scrollTo({ top: t.getBoundingClientRect().top + window.scrollY - 12, behavior: 'smooth' }); });
@@ -1235,9 +1375,11 @@ function renderTopics() {
   $('settings').innerHTML = '<div class="row"><span class="grow">Meldungen pro Ausgabe</span><select id="st-size" style="width:90px">' + [8, 10, 12, 15, 20].map(v => '<option' + (v === s.size ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></div>' +
     '<div class="row" style="margin-top:8px"><span class="grow">Höchstens je Thema</span><select id="st-per" style="width:90px">' + [2, 3, 4, 5].map(v => '<option' + (v === s.perTopic ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></div>' +
     '<div class="row" style="margin-top:8px"><span class="grow">Überraschungen<div class="muted small">passt sich an deine Daumen an, gerade ' + surpriseCount() + '</div></span><select id="st-sur" style="width:90px">' + [0, 1, 2, 3, 4, 5].map(v => '<option' + (v === s.surprises ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></div>' +
-    '<div class="row" style="margin-top:12px"><span class="grow">Zahlen des Morgens<div class="muted small">Wetter, Kurse, FC Bayern, die Deutschen in der NBA, Baskets, heute im Free-TV oder bei Prime</div></span><input type="checkbox" id="st-num" style="width:auto"' + (s.numbers ? ' checked' : '') + '></div>' +
+    '<div class="row" style="margin-top:12px"><span class="grow">Zahlen des Morgens<div class="muted small">Wetter, Kurse inkl. KOSPI, FC Bayern, die Deutschen in der NBA, Baskets, heute im Free-TV oder bei Prime</div></span><input type="checkbox" id="st-num" style="width:auto"' + (s.numbers ? ' checked' : '') + '></div>' +
     '<div class="row" style="margin-top:6px;padding-left:12px"><span class="grow small">Wetter ' + WX.name + ' mit DWD-Warnungen</span><input type="checkbox" id="st-wx" style="width:auto"' + (s.weather !== false ? ' checked' : '') + '></div>' +
-    '<div class="row" style="margin-top:6px;padding-left:12px"><span class="grow small">Kurse (MSCI World, DAX, Nasdaq, BTC, ETH)</span><input type="checkbox" id="st-q" style="width:auto"' + (s.quotes !== false ? ' checked' : '') + '></div>' +
+    '<div class="row" style="margin-top:6px;padding-left:12px"><span class="grow small">Tagesform aus HealthLog (Oura) mit Kurzanalyse</span><input type="checkbox" id="st-form" style="width:auto"' + (s.form !== false ? ' checked' : '') + '></div>' +
+    '<div class="row" style="margin-top:6px;padding-left:12px"><span class="grow small">Termine: Wirtschaftsdaten, Quartalszahlen</span><input type="checkbox" id="st-cal" style="width:auto"' + (s.cal !== false ? ' checked' : '') + '></div>' +
+    '<div class="row" style="margin-top:6px;padding-left:12px"><span class="grow small">Kurse (MSCI World, DAX, Nasdaq, KOSPI, BTC, ETH)</span><input type="checkbox" id="st-q" style="width:auto"' + (s.quotes !== false ? ' checked' : '') + '></div>' +
     '<div class="row" style="margin-top:12px"><span class="grow">Wochenend-Magazin<div class="muted small">Sa/So weniger Meldungen, mehr zum Lesen und Hören</div></span><input type="checkbox" id="st-mag" style="width:auto"' + (s.weekendMag !== false ? ' checked' : '') + '></div>' +
     '<div class="row" style="margin-top:12px"><span class="grow">Morgenausgabe mit Benachrichtigung<div class="muted small">holt die Feeds vorab, Zeitung ist beim Öffnen fertig</div></span><input type="checkbox" id="st-morn" style="width:auto"' + (s.morning ? ' checked' : '') + '></div>' +
     '<div class="row" style="margin-top:6px"><span class="grow">Uhrzeit</span><input type="time" id="st-mtime" style="width:120px" value="' + String(s.mHour).padStart(2, '0') + ':' + String(s.mMin).padStart(2, '0') + '"></div>' +
@@ -1249,6 +1391,8 @@ function renderTopics() {
   $('st-theme').onchange = e => { s.theme = e.target.value; saveAll(); applyTheme(); };
   $('st-sur').onchange = e => { s.surprises = +e.target.value; saveAll(); renderTopics(); };
   $('st-num').onchange = e => { s.numbers = e.target.checked; saveAll(); syncMorning(); if (s.numbers && !db.nums) fetchNumbers(false).then(() => renderToday()).catch(() => {}); };
+  $('st-form').onchange = e => { s.form = e.target.checked; saveAll(); };
+  $('st-cal').onchange = e => { s.cal = e.target.checked; saveAll(); };
   $('st-wx').onchange = e => { s.weather = e.target.checked; saveAll(); };
   $('st-q').onchange = e => { s.quotes = e.target.checked; saveAll(); };
   $('st-mag').onchange = e => { s.weekendMag = e.target.checked; saveAll(); };
@@ -1593,6 +1737,26 @@ window.mbTests = function () {
   const nj = Date.now(), jl = janitor([{ id: 'a', on: true }, { id: 'b', on: true }, { id: 'c', on: true }, { id: 'd', on: true, keepUntil: nj + D }, { id: 'e', on: false }],
     { a: { ok: false, err: 'HTTP 404', failSince: nj - 4 * D }, b: { ok: true, since: nj - 20 * D, lastNew: nj - 9 * D }, d: { ok: false, failSince: nj - 9 * D }, e: { ok: false, failSince: nj - 9 * D } }, { source: { c: -1.2 } }, nj);
   t('Hausmeister: tot, eingeschlafen, ungeliebt; Behalten und Stumme ruhen', jl.map(j => j.id + j.kind).join(' '), 'adead bsleep cdislike');
+  // 2.4: Termine, warum, Tagesform
+  const ev = parseEvents([
+    { title: 'CPI m/m', country: 'USD', date: '2026-12-10T08:30:00-05:00', impact: 'High' }, { title: 'Core CPI m/m', country: 'USD', date: '2026-12-10T08:30:00-05:00', impact: 'High' },
+    { title: 'CPI y/y', country: 'USD', date: '2026-12-10T08:30:00-05:00', impact: 'High' }, { title: 'Federal Funds Rate', country: 'USD', date: '2026-12-10T14:00:00-05:00', impact: 'High' },
+    { title: 'German ZEW', country: 'EUR', date: '2026-12-10T05:00:00-05:00', impact: 'Medium' }, { title: 'GDP q/q', country: 'GBP', date: '2026-12-10T02:00:00-05:00', impact: 'High' },
+    { title: 'Retail Sales m/m', country: 'USD', date: '2026-12-11T08:30:00-05:00', impact: 'High' }], new Date(2026, 11, 10, 7).getTime());
+  t('Termine: nur heute, hoch, USA/Euro, deutsch', ev.map(e => e.t + ' ' + e.txt).join(' | '), '14:30 US-Inflation (VPI) | 14:30 US-Kerninflation (VPI) | 20:00 Fed-Zinsentscheid');
+  t('Quartalszahlen: gross, kurz, Zeitpunkt', parseEarnings({ data: { rows: [{ name: 'Costco Wholesale Corporation', marketCap: '$479,133,598,000', time: 'time-after-hours' },
+    { name: 'Ciena Corporation', marketCap: '$37,472,903,000', time: 'time-pre-market' }, { name: 'Adobe Inc.', marketCap: '$150,000,000,000', time: 'time-not-supplied' }] } }).join(', '), 'Costco (nachbörslich), Adobe');
+  t('Termine: kaputt', parseEvents('<html>', Date.now()).length + parseEarnings(null).length, 0);
+  const wn = Date.now(), wi = whyItems('KOSPI', [{ t: 'Samsung und SK Hynix ziehen an', topic: 'boerse', d: wn - H }, { t: 'Bayern gewinnt', topic: 'bayern', d: wn }, { t: 'Chip-Aktien unter Druck', topic: 'boerse', d: wn - 2 * H }, { t: 'Alt: Samsung', topic: 'boerse', d: wn - 50 * H }], wn);
+  t('Warum: passende Meldungen der letzten 36 h', wi.map(x => x.t).join(' | '), 'Samsung und SK Hynix ziehen an | Chip-Aktien unter Druck');
+  t('Warum: Prompt ohne Empfehlung', /Keine Anlageempfehlung/.test(whyPrompt({ n: 'KOSPI', ch: 1.7 }, wi)), true);
+  const fdays = {}; for (let i = 14; i >= 1; i--) fdays[ymd(new Date(2026, 11, 10).getTime() - i * D)] = { readiness: 80, schlaf_h: 7.5, hrv: 50, ruhepuls: 50 };
+  t('Tagesform: gut', formFacts(Object.assign({}, fdays, { '2026-12-10': { readiness: 88, schlaf_h: 7.67, schlafscore: 84, hrv: 58, ruhepuls: 48 } }), '2026-12-10').line + ' / ' +
+    formFacts(Object.assign({}, fdays, { '2026-12-10': { readiness: 88, schlaf_h: 7.67, schlafscore: 84, hrv: 58, ruhepuls: 48 } }), '2026-12-10').note,
+    'Readiness 88 · Schlaf 7:40 (84) · HRV 58 · Ruhepuls 48 / Gut erholt: HRV 16 % über deinem Schnitt. Guter Tag für hartes Training.');
+  t('Tagesform: knapp', formFacts(Object.assign({}, fdays, { '2026-12-10': { readiness: 64, schlaf_h: 6.5, hrv: 41, ruhepuls: 54 } }), '2026-12-10').note,
+    'Eher knapp erholt: HRV 18 % unter deinem Schnitt, Ruhepuls 4 Schläge höher als üblich, 60 min weniger Schlaf als üblich. Heute eher locker trainieren und früher ins Bett.');
+  t('Tagesform: Nacht fehlt', formFacts(fdays, '2026-12-10').wait, 1);
   t('Baskets: Uhrzeit ist kein Ergebnis', basketsLine([{ topic: 'baskets', t: 'Anwurf 20:30 Uhr', d: nb }], nb), null);
   const fails = r.filter(x => x.indexOf('FAIL') === 0).length;
   console.log(r.join('\n') + '\n' + (r.length - fails) + '/' + r.length + ' OK');

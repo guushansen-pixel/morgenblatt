@@ -24,7 +24,7 @@ APK bauen über den Wrapper (Brücke `MbAndroid`, Schalter `-Online`):
 
 ```powershell
 cd "D:\claude code projects\morgenblatt"
-.\build.ps1 -VersionName "2.3" -VersionCode 7 -Release   # signiert -> dist\morgenblatt-<v>.apk
+.\build.ps1 -VersionName "2.4" -VersionCode 8 -Release   # signiert -> dist\morgenblatt-<v>.apk
 ```
 
 Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
@@ -82,6 +82,11 @@ Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
 - Wochenend-Magazin (2.3): `magBonus`/`MAG_SRC`, `opt.mag` in `buildEdition`, `ed.mag`.
 - Quellen-Hausmeister (2.3): `janitor` (rein) auf `db.health` (`since`, `lastNew`,
   `failSince`) und `W.source`; `keepUntil` an der Quelle.
+- KOSPI (2.4) in `QUOTES`. Warum (2.4): `WHY_KW`, `whyHit`, `whyItems`/`whyPrompt` (rein), `whyHtml`, `makeWhy`, `whyOpen`.
+- Termine (2.4): `parseEvents` (ForexFactory, `EV_DE` uebersetzt), `parseEarnings` (Nasdaq), `calLines` -> `db.nums.cal`;
+  `fetchFF` cacht in `morgenblatt.ffcal.v1` (ForexFactory drosselt mit 429 / HTML-Seite).
+- Tagesform (2.4): `MbBridge.ouraMorning` fragt `content://com.daniel.healthlog.inbox/oura` (HealthLog 2.5),
+  Antwort `window.mbOura`, Speicher `morgenblatt.oura.v1`; `formFacts` (rein), `formHtml`, `askOura`.
 - Zurück-Geste: das Template ruft `webView.goBack()`, die App legt deshalb
   eigene `history.pushState`-Einträge für Tabs und Dialoge an.
 - Links öffnen per `<a href>` im externen Browser (Template:
@@ -97,3 +102,4 @@ Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
 5. Zahlen des Morgens, Nano-Briefing, Fortsetzung/Verfolgen, Lesemodus, Du bist durch (2.1)
 6. Lernen ohne Daumen, Free-TV/Prime, Health-OS-Anschluss, Geschichten der Woche (2.2)
 7. Wetter mit DWD-Warnungen, Prime-Topspiel, Wochenend-Magazin, Quellen-Hausmeister (2.3)
+8. KOSPI, Warum bewegt sich das?, Termine des Tages, Tagesform aus HealthLog (2.4)

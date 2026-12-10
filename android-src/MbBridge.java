@@ -13,6 +13,7 @@ import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 
 import org.json.JSONArray;
+import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -225,6 +226,19 @@ public class MbBridge {
     /** Wann zuletzt vorab geholt wurde (ms) und wie viele Feeds, als "zeit,anzahl". */
     @JavascriptInterface
     public String prefetchInfo() { return MbMorning.info(activity); }
+
+    // ---- Tagesform aus HealthLog (seit 2.4) -----------------------------------
+    /** Holt ueber HealthLogs Briefkasten (Signatur-geprueft) die Oura-Werte; Antwort per window.mbOura(json). */
+    @JavascriptInterface
+    public void ouraMorning() {
+        new Thread(() -> {
+            String json = "{\"error\":\"healthlog\"}";
+            try (android.database.Cursor c = activity.getContentResolver().query(android.net.Uri.parse("content://com.daniel.healthlog.inbox/oura"), null, null, null, null)) {
+                if (c != null && c.moveToFirst()) json = c.getString(0);
+            } catch (Exception e) { json = "{\"error\":\"healthlog\"}"; }
+            js("window.mbOura && window.mbOura(" + JSONObject.quote(json) + ")");
+        }).start();
+    }
 
     // ---- Gemini Nano (MbAi) -------------------------------------------------
 

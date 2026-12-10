@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.4 (2026-12-10)
+
+- **KOSPI** in der Kursübersicht (Tech-Indikator: Samsung, SK Hynix, Chip-Zyklus).
+- **Warum bewegt sich das?** Tipp auf eine Kurs-Kachel: passende Meldungen der letzten 36 h,
+  Gemini Nano erklärt die Bewegung in höchstens zwei Sätzen (ohne Empfehlung oder Prognose).
+- **Termine des Tages**: wichtige Wirtschaftsdaten aus USA und Euroraum (ForexFactory, höchstens
+  alle 20 h geholt) und Quartalszahlen großer US-Firmen ab 50 Mrd. $ (Nasdaq-Kalender).
+- **Tagesform** ganz oben: Readiness, Schlaf, HRV, Ruhepuls frisch über HealthLog (ab 2.5)
+  von Oura, mit Kurzanalyse gegen den Schnitt der 14 Nächte davor (feste Regeln).
+
 ## 2.3 (2026-12-09)
 
 - **Wetter für Bergtheim** als erste Zeile der Zahlen des Morgens (Open-Meteo): Tiefst- und

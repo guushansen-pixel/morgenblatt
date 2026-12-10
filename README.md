@@ -33,6 +33,8 @@ Cloud-KI.
 - **Wetter** (2.3): Bergtheim mit DWD-Warnungen in den Zahlen des Morgens.
 - **Wochenend-Magazin** (2.3): Sa/So weniger Meldungen, mehr zum Lesen und Hören.
 - **Quellen-Hausmeister** (2.3): schlägt tote oder ungeliebte Quellen zum Stummschalten vor.
+- **Tagesform** (2.4): Oura-Werte über HealthLog mit Kurzanalyse.
+- **Warum bewegt sich das?** und **Termine des Tages** (2.4): Kurse erklärt, Wirtschaftsdaten und Quartalszahlen.
 
 ### Zahlen-Quellen (2.1, kostenlos, ohne Schlüssel)
 
