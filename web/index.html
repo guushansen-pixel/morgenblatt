@@ -1917,7 +1917,8 @@ function renderWeek() {
  * echte Treffer 0,09-0,13, Fremdes bis 0,05 -> Schwelle 0,07. Steht ein Suchwort im Text, zaehlt die
  * Meldung auch darunter (e5-small kennt z. B. „Bitcoin“-Fragen schlecht) – aber gibt es schon echte Treffer,
  * nur mit zwei Woertern oder ab 0,05; und Wort-Treffer nur bis 0,03 unter dem besten Wort-Treffer (2.7.2: englische
- * Verge-Meldung 0,05, „Bilanzen … NVIDIA“ ~0) – sonst (sonst rutscht „Bilanzen: Tesla, NVIDIA …“ zum Schmuggel rein). Rang: Bedeutung + 0,05 je Wort.
+ * Verge-Meldung 0,05, „Bilanzen … NVIDIA“ ~0). 2.7.3: Fenster zum besten Treffer 0,03 statt 0,05 (Basketball bei
+ * Bayern-Frage 0,086 vs 0,108, Gewaltpraevention bei Strom-Frage), Passung steht klein an jeder Quelle – sonst (sonst rutscht „Bilanzen: Tesla, NVIDIA …“ zum Schmuggel rein). Rang: Bedeutung + 0,05 je Wort.
  */
 function askRank(qv, mem, words, n) {
   const L = mem.filter(m => m.v);
@@ -1926,7 +1927,7 @@ function askRank(qv, mem, words, n) {
   const sc = L.map((m, i) => { const tx = fold(m.t), w = words.filter(x => tx.indexOf(fold(x)) >= 0).length; return { m, sem: sims[i] - base, k: sims[i] - base + 0.05 * w, w }; });   // Wort nur in der Schlagzeile, Teilwort zaehlt (Schmuggel in Chip-Schmuggel)
   sc.sort((a, b) => b.k - a.k);
   const best = Math.max.apply(null, sc.map(x => x.sem)), bestW = Math.max.apply(null, sc.filter(x => x.w).map(x => x.sem).concat([-1]));
-  return sc.filter(x => (x.sem >= 0.07 && x.sem >= best - 0.05) || (x.w >= 1 && x.sem >= 0.02 && (x.w >= 2 || x.sem >= bestW - 0.03) && (best < 0.07 || x.w >= 2 || x.sem >= 0.05))).slice(0, n || 6);
+  return sc.filter(x => (x.sem >= 0.07 && x.sem >= best - 0.03) || (x.w >= 1 && x.sem >= 0.02 && x.sem >= bestW - 0.03 && (best < 0.07 || x.w >= 2 || x.sem >= 0.05))).slice(0, n || 6);
 }
 /** Suchwoerter der Frage (rein): ab 4 Buchstaben, ohne Fragewoerter. */
 const ASK_STOP = new Set('warum wieso weshalb welche welcher welches neues neuer neuen gibts eigentlich nochmal letzte letzten letzter woche heute gestern steht stehen macht machen passiert aktuell aktuelle etwas darueber darüber zwischen wieder diese dieser dieses sagen gesagt wurde werden'.split(' '));
@@ -1950,7 +1951,7 @@ async function askPaper() {
     const hits = askRank(qv, [...MEMDB.map.values()], askWords(q), 6);
     if (!hits.length) { out.innerHTML = '<div class="muted small" style="margin-top:10px">Dazu stand in den letzten 14 Tagen nichts in deinen Ausgaben.</div>'; return; }
     hits.sort((a, b) => a.m.seen < b.m.seen ? -1 : a.m.seen > b.m.seen ? 1 : 0);
-    const list = '<ol class="small">' + hits.map(x => { const it = db.items.find(i => i.id === x.m.id) || {}; return '<li><span class="muted">' + esc(WD[new Date(x.m.seen + 'T12:00:00').getDay()].slice(0, 2)) + ' ' + esc(x.m.src || '') + ':</span> ' + (it.l ? '<a href="' + esc(it.l) + '" target="_blank" rel="noopener">' + esc(x.m.t) + '</a>' : esc(x.m.t)) + '</li>'; }).join('') + '</ol>';
+    const list = '<ol class="small">' + hits.map(x => { const it = db.items.find(i => i.id === x.m.id) || {}; return '<li><span class="muted">' + esc(WD[new Date(x.m.seen + 'T12:00:00').getDay()].slice(0, 2)) + ' ' + esc(x.m.src || '') + ':</span> ' + (it.l ? '<a href="' + esc(it.l) + '" target="_blank" rel="noopener">' + esc(x.m.t) + '</a>' : esc(x.m.t)) + ' <span class="muted" title="Passung nach Bedeutung">· ' + x.sem.toFixed(2).replace('.', ',') + '</span></li>'; }).join('') + '</ol>';
     out.innerHTML = (Nano.ready() ? '<div class="ans" id="ask-ans">✨ Gemini Nano liest …</div>' : '') + list;
     if (Nano.ready()) {
       try { const a = String(await Nano.prompt(askPrompt(q, hits))).trim(); if ($('ask-ans')) $('ask-ans').innerHTML = '<b>Antwort (Gemini Nano)</b><br>' + esc(a || 'Keine Antwort.'); }

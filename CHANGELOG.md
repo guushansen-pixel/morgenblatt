@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.7.3 (2026-12-11)
+
+- **Frag deine Zeitung:** auch 2.7.2 ließ am Handy „Bilanzen & Termine: Tesla, NVIDIA …“ durch (Werte am Gerät anders als in der Browser-Messung). Treffer müssen jetzt bis auf 0,03 an den besten heranreichen (vorher 0,05), Wort-Treffer bis 0,03 an den besten Wort-Treffer (ohne Ausnahme für zwei Wörter). Jede Quelle zeigt klein ihre Passung („· 0,05“), damit sich am Gerät nachjustieren lässt. Selbsttest 121.
+
 ## 2.7.2 (2026-12-11)
 
 - **Frag deine Zeitung:** 2.7.1 griff am Handy nicht, weil die englische Verge-Meldung nach Bedeutung nur ~0,05 erreicht (unter 0,07) und damit wieder die Wort-Regel für beide „Nvidia“-Treffer galt. Jetzt zählen Wort-Treffer nur bis 0,03 unter dem besten Wort-Treffer; „Bilanzen & Termine: Tesla, NVIDIA …“ (~0) fällt weg. Die „Compliance-Richtlinie“ in Nanos Antwort stand tatsächlich im Verge-Anriss. Selbsttest 121.
