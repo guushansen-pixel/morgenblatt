@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.7.4 (2026-12-11)
+
+- **Frag deine Zeitung:** nach den echten Gerätewerten aus 2.7.3 (Verge 0,08, „Bilanzen … NVIDIA“ 0,05): Gibt es einen echten Bedeutungs-Treffer (ab 0,07), zählen Ein-Wort-Treffer gar nicht mehr; Wörter helfen nur noch, wenn nach Bedeutung nichts klar passt (z. B. „Neues zu Bitcoin?“) oder zwei Suchwörter in der Schlagzeile stehen. Selbsttest 122 (mit genau diesen Werten).
+
 ## 2.7.3 (2026-12-11)
 
 - **Frag deine Zeitung:** auch 2.7.2 ließ am Handy „Bilanzen & Termine: Tesla, NVIDIA …“ durch (Werte am Gerät anders als in der Browser-Messung). Treffer müssen jetzt bis auf 0,03 an den besten heranreichen (vorher 0,05), Wort-Treffer bis 0,03 an den besten Wort-Treffer (ohne Ausnahme für zwei Wörter). Jede Quelle zeigt klein ihre Passung („· 0,05“), damit sich am Gerät nachjustieren lässt. Selbsttest 121.

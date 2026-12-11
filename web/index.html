@@ -1918,7 +1918,9 @@ function renderWeek() {
  * Meldung auch darunter (e5-small kennt z. B. „Bitcoin“-Fragen schlecht) – aber gibt es schon echte Treffer,
  * nur mit zwei Woertern oder ab 0,05; und Wort-Treffer nur bis 0,03 unter dem besten Wort-Treffer (2.7.2: englische
  * Verge-Meldung 0,05, „Bilanzen … NVIDIA“ ~0). 2.7.3: Fenster zum besten Treffer 0,03 statt 0,05 (Basketball bei
- * Bayern-Frage 0,086 vs 0,108, Gewaltpraevention bei Strom-Frage), Passung steht klein an jeder Quelle – sonst (sonst rutscht „Bilanzen: Tesla, NVIDIA …“ zum Schmuggel rein). Rang: Bedeutung + 0,05 je Wort.
+ * Bayern-Frage 0,086 vs 0,108, Gewaltpraevention bei Strom-Frage), Passung steht klein an jeder Quelle.
+ * 2.7.4 (Werte vom Geraet: Verge 0,08, Bilanzen-NVIDIA 0,05): gibt es einen echten Bedeutungs-Treffer,
+ * zaehlen Ein-Wort-Treffer gar nicht mehr – sonst (sonst rutscht „Bilanzen: Tesla, NVIDIA …“ zum Schmuggel rein). Rang: Bedeutung + 0,05 je Wort.
  */
 function askRank(qv, mem, words, n) {
   const L = mem.filter(m => m.v);
@@ -1927,7 +1929,7 @@ function askRank(qv, mem, words, n) {
   const sc = L.map((m, i) => { const tx = fold(m.t), w = words.filter(x => tx.indexOf(fold(x)) >= 0).length; return { m, sem: sims[i] - base, k: sims[i] - base + 0.05 * w, w }; });   // Wort nur in der Schlagzeile, Teilwort zaehlt (Schmuggel in Chip-Schmuggel)
   sc.sort((a, b) => b.k - a.k);
   const best = Math.max.apply(null, sc.map(x => x.sem)), bestW = Math.max.apply(null, sc.filter(x => x.w).map(x => x.sem).concat([-1]));
-  return sc.filter(x => (x.sem >= 0.07 && x.sem >= best - 0.03) || (x.w >= 1 && x.sem >= 0.02 && x.sem >= bestW - 0.03 && (best < 0.07 || x.w >= 2 || x.sem >= 0.05))).slice(0, n || 6);
+  return sc.filter(x => (x.sem >= 0.07 && x.sem >= best - 0.03) || (x.w >= 1 && x.sem >= 0.02 && x.sem >= bestW - 0.03 && (best < 0.07 || x.w >= 2))).slice(0, n || 6);
 }
 /** Suchwoerter der Frage (rein): ab 4 Buchstaben, ohne Fragewoerter. */
 const ASK_STOP = new Set('warum wieso weshalb welche welcher welches neues neuer neuen gibts eigentlich nochmal letzte letzten letzter woche heute gestern steht stehen macht machen passiert aktuell aktuelle etwas darueber darüber zwischen wieder diese dieser dieses sagen gesagt wurde werden'.split(' '));
@@ -2216,6 +2218,7 @@ window.mbTests = function () {
   t('Frag: passende Meldung vorn, Fremdes weg', (() => { const m = [{ id: 'a', t: 'Nvidia Schmuggel', seen: '2026-12-08', v: uv([0, 1], [1, 0.2]) }, { id: 'b', t: 'Wetter', seen: '2026-12-09', v: uv([5, 1]) }, { id: 'c', t: 'Bayern', seen: '2026-12-09', v: uv([6, 1]) }]; return askRank(uv([0, 1]), m, ['nvidia'], 6).map(x => x.m.id).join(); })(), 'a');
   t('Frag: blosser Wort-Treffer faellt weg, wenn es echte Treffer gibt', (() => { const m = [{ id: 'a', t: 'Huang: Nvidia retains cloud to fight smuggling', seen: '2026-12-11', v: uv([0, 1], [1, 0.25]) }, { id: 'b', t: 'Bilanzen: Tesla, NVIDIA, Apple', seen: '2026-12-11', v: uv([0, 1], [1, 5.5]) }].concat([2, 3, 4, 5, 6, 7].map(i => ({ id: 'z' + i, t: 'Anderes', seen: '2026-12-11', v: uv([i, 1]) }))); return askRank(uv([0, 1]), m, ['nvidia', 'schmuggel'], 6).map(x => x.m.id).join(); })(), 'a');
   t('Frag: Wort-Treffer weit unter dem besten Wort-Treffer fallen weg', (() => { const m = [{ id: 'a', t: 'Nvidia retains cloud to fight smuggling', seen: '2026-12-11', v: uv([0, 1], [1, 2.6]) }, { id: 'b', t: 'Bilanzen: Tesla, NVIDIA, Apple', seen: '2026-12-11', v: uv([0, 1], [1, 4.5]) }].concat([2, 3, 4, 5, 6, 7].map(i => ({ id: 'z' + i, t: 'Anderes', seen: '2026-12-11', v: uv([i, 1]) }))); return askRank(uv([0, 1]), m, ['nvidia'], 6).map(x => x.m.id).join(); })(), 'a');
+  t('Frag: Ein-Wort-Treffer knapp unter echtem Treffer faellt weg (Geraetewerte 0,08 / 0,05)', (() => { const c = x => uv([0, x], [1, Math.sqrt(1 - x * x)]); const m = [{ id: 'a', t: 'Nvidia retains cloud to fight smuggling', seen: '2026-12-11', v: c(0.1025) }, { id: 'b', t: 'Bilanzen: Tesla, NVIDIA, Apple', seen: '2026-12-11', v: c(0.0775) }].concat([2, 3, 4, 5, 6, 7].map(i => ({ id: 'z' + i, t: 'Anderes', seen: '2026-12-11', v: uv([i, 1]) }))); const r = askRank(uv([0, 1]), m, ['nvidia'], 6); return r.map(x => x.m.id + ':' + x.sem.toFixed(3)).join(); })(), 'a:0.080');
   t('Frag: Suchwoerter ohne Fragewoerter', askWords('Was war nochmal mit dem Nvidia-Schmuggel?').join(), 'nvidia,schmuggel');
   t('Frag: Auftrag ohne Empfehlung', /Keine Kauf/.test(askPrompt('x', [{ m: { seen: '2026-12-08', t: 'A', src: 'Q' } }])), true);
   t('Wochen-Geschichte: an zwei Tagen = eine Geschichte', (() => { const m = [{ id: 'a1', t: 'A', seen: '2026-12-08', v: uv([0, 1], [1, 0.1]) }, { id: 'a2', t: 'A2', seen: '2026-12-10', v: uv([0, 1], [1, 0.15]) }, { id: 'b', t: 'B', seen: '2026-12-08', v: uv([5, 1]) }, { id: 'c', t: 'C', seen: '2026-12-10', v: uv([6, 1]) }]; const r = memStories(m, '2026-12-05', 0.115); return r.length + ' ' + (r[0] && r[0].days) + ' ' + (r[0] && r[0].t); })(), '1 2 A2');
