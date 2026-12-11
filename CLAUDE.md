@@ -28,7 +28,7 @@ APK bauen über den Wrapper (Brücke `MbAndroid`, Schalter `-Online`):
 
 ```powershell
 cd "D:\claude code projects\morgenblatt"
-.\build.ps1 -VersionName "2.5" -VersionCode 9 -Release   # signiert -> dist\morgenblatt-<v>.apk
+.\build.ps1 -VersionName "2.5.1" -VersionCode 10 -Release   # signiert -> dist\morgenblatt-<v>.apk
 ```
 
 Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
@@ -95,7 +95,7 @@ Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
   Store `mem` (int8-Vektoren der gezeigten Meldungen, 14 Tage), `deepen(ed)` nach dem Rendern
   -> `ed.deep` {known, nothing, neu, also, view, fundus, fit}. Reine Teile: `sameStories`,
   `knownMatch`, `interestOf`, `fundusBest`, `parseNovelty`. Schwellen `MEM_SAME` 0,115 /
-  `MEM_NEAR` 0,17 (am 2026-12-11 mit 160 echten Meldungen geeicht), `MEM_FU` 0,06.
+  `MEM_NEAR` 0,17 (am 2026-12-11 mit 160 echten Meldungen geeicht), `MEM_FU` 0,06 (seit 2.5.1 CSLS-Wert in `fundusAssign`, ohne seltenes gemeinsames Wort + `FU_NOWORD` 0,05, Karte max. 1x).
   Test im Browser: `window.MB_FAKE_NANO` (Funktion Text -> Antwort), `window.MB_FAKE_FUNDUS`.
 - Adresse (2.5): Seite unter `https://appassets.androidplatform.net/www/` (`AssetHost.java`),
   erster Start über `www/migrate.html` (`MbMigrate.java`) – localStorage hängt an der Adresse.

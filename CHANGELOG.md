@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.5.1 (2026-12-11)
+
+- Fundus-Treffer strenger („Dipbach-Ministrantinnen“ unter Arena- und Bayern-Meldungen): Karten, die
+  zu vielem ein bisschen passen, werden abgewertet (CSLS statt Grundlinie); ohne gemeinsames seltenes
+  Stichwort braucht es deutlich mehr Nähe; jede Karte höchstens einmal pro Ausgabe.
+
 ## 2.5 (2026-12-11)
 
 - **Gedächtnis – nur was neu ist**: Bedeutungsmodell multilingual-e5-small auf dem Gerät (wie

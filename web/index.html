@@ -1037,7 +1037,7 @@ function ago(t) { const h = (Date.now() - t) / H; return h < 1 ? 'vor ' + Math.m
 // Schwellen am 2026-12-11 mit 160 echten Meldungen geeicht: Abstand zur Grundlinie
 // >= 0,115 = dieselbe Geschichte (auch Deutsch/Englisch), >= 0,17 = fast wortgleich.
 // =====================================================================
-const MEM_SAME = 0.115, MEM_NEAR = 0.17, MEM_FU = 0.06, MEM_DAYS = 14;   // Fundus: Treffer ab 0,06, Rauschen bis 0,03 (geeicht mit Testkarten)
+const MEM_SAME = 0.115, MEM_NEAR = 0.17, MEM_FU = 0.06, MEM_DAYS = 14;   // Fundus (CSLS-Wert, 2.5.1): Schwelle, wird unten geeicht
 const EMB = { w: null, st: 'aus', seq: 0, wait: new Map(), vec: new Map() };
 async function embInit() {
   if (EMB.st !== 'aus') return EMB.st;
@@ -1108,6 +1108,43 @@ function interestOf(x, likes, dislikes) {
  * Wert = Aehnlichkeit minus Grundlinie der Meldung minus „Allerweltsgrad“ der Karte (b ueber dem Mittel
  * aller Karten) - so haengt die Schwelle nicht davon ab, wie aehnlich sich die Karten untereinander sind.
  */
+/**
+ * Seit 2.5.1: Zuordnung Meldungen -> Fundus-Karten fuer eine ganze Ausgabe (rein).
+ * - Wert = 2*cos - rx - rc (CSLS): rx = mittlere Naehe der Meldung zu ihren 10 naechsten Karten,
+ *   rc = mittlere Naehe der Karte zu ihren 10 naechsten Meldungen. Eine Karte, die zu allem ein
+ *   bisschen passt (Sammelkarte, z. B. eine Lokalnotiz zu jeder Lokalmeldung), wird so abgewertet.
+ * - Ohne gemeinsames Stichwort (>= 5 Buchstaben) braucht es thr + FU_NOWORD.
+ * - Jede Karte und jede Meldung hoechstens einmal (beste Paare zuerst).
+ * items [{id, v, t}], inEd: Set der Ids, die einen Hinweis bekommen duerfen.
+ */
+const FU_NOWORD = 0.05;
+const FU_STOP = new Set('nicht diese dieser dieses einem einen einer eines werden wurde wurden sollen sollte jetzt immer schon heute gegen unter ueber sowie neuen neues neuer zwischen waehrend wieder their there these those about after which would could should being where while other first years today again still'.split(' '));
+function fuWords(t) {
+  const out = new Set();
+  String(t || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
+    .split(/[^a-z0-9]+/).forEach(w => { if (w.length >= 5 && !FU_STOP.has(w)) out.add(w.replace(/(en|er|es|e|s|n)$/, "")); });
+  return out;
+}
+// rare: nur Woerter, die in hoechstens 2 (bzw. 6 %) der Meldungen stehen - „Wuerzburg“ oder „Bitcoin“ zaehlen nicht
+function fuShare(a, b, rare) { const A = fuWords(a); for (const w of fuWords(b)) if (A.has(w) && (!rare || rare(w))) return true; return false; }
+function topMean(v, list, k) { const c = list.map(u => cosv(v, u)).sort((a, b) => b - a).slice(0, k); return c.length ? c.reduce((a, b) => a + b, 0) / c.length : 0; }
+function fundusAssign(items, cards, inEd, thr) {
+  if (!items.length || !cards.length) return {};
+  const K = 10, cv = cards.map(c => c.v), iv = items.map(x => x.v);
+  const rx = items.map(x => topMean(x.v, cv, K)), rc = cards.map(c => topMean(c.v, iv, K));
+  const df = {}; items.forEach(x => fuWords(x.t).forEach(w => { df[w] = (df[w] || 0) + 1; }));
+  const rare = w => (df[w] || 0) <= Math.max(2, Math.round(items.length * 0.06));
+  const pairs = [];
+  items.forEach((x, i) => { if (!inEd.has(x.id)) return; cards.forEach((c, j) => {
+    const k = 2 * cosv(x.v, c.v) - rx[i] - rc[j]; if (k < thr) return;
+    const word = fuShare(x.t, c.t, rare); if (!word && k < thr + FU_NOWORD) return;
+    pairs.push({ x, c, k, word });
+  }); });
+  pairs.sort((a, b) => b.k - a.k);
+  const usedC = new Set(), out = {};
+  pairs.forEach(p => { if (out[p.x.id] || usedC.has(p.c.id)) return; usedC.add(p.c.id); out[p.x.id] = p; });
+  return out;
+}
 function fundusBest(x, cards, thr) {
   let best = null; const mb = cards.length ? cards.reduce((a, c) => a + (c.b || 0), 0) / cards.length : 0;
   cards.forEach(c => { const k = cosv(x.v, c.v) - (x.bf || 0) - ((c.b || 0) - mb); if (k >= thr && (!best || k > best.k)) best = { c, k }; });
@@ -1236,8 +1273,9 @@ async function deepen(ed) {
     // 5) Fundus: passt zu deiner Notiz
     fundusCards = await loadFundus();
     if (fundusCards.length >= 5) {
-      const cref = sampleOf(fundusCards.map(c => c.v), 120);
-      P.filter(x => x.inEd).forEach(x => { x.bf = baseOf(x.v, cref); const f = fundusBest(x, fundusCards, MEM_FU); if (f) deep.fundus[x.id] = { cid: f.c.id, t: f.c.t, k: Math.round(f.k * 1000) / 1000 }; });
+      const inEd = new Set(P.filter(x => x.inEd).map(x => x.id));
+      const fa = fundusAssign(P.map(x => ({ id: x.id, v: x.v, t: x.it.t + ' ' + (x.it.s || '') })), fundusCards, inEd, MEM_FU);
+      Object.values(fa).forEach(f => { deep.fundus[f.x.id] = { cid: f.c.id, t: f.c.t, k: Math.round(f.k * 1000) / 1000 }; });
     }
     // 6) Gedaechtnis fortschreiben: was heute in der Ausgabe steht
     await memPut(P.filter(x => x.inEd).map(x => memRec(x.it, today)));
@@ -2044,6 +2082,8 @@ window.mbTests = function () {
   t('Bekannt: nicht sich selbst', knownMatch(gA, [{ id: 'a', v: gA.v, b: 0 }], 0.5), null);
   t('Interesse: erst ab 4 Gemochten', interestOf(gA, [gA2, gA3], []), 0);
   t('Interesse: naeher am Gemochten', interestOf(gA, [gA2, gA3, { v: uv([0, 1], [6, 0.2]), b: 0 }, { v: uv([0, 1], [7, 0.2]), b: 0 }], [{ v: uv([2, 1]), b: 0 }, { v: uv([5, 1]), b: 0 }]) > 0.5, true);
+  t('Fundus: Stichwort-Abgleich', [fuShare('Quantencomputer-Debatte um Bitcoin', 'Quantencomputer als Risiko'), fuShare('Arena-Bürgerentscheid Würzburg', 'Dipbach: zwei neue Ministrantinnen')].join(), 'true,false');
+  t('Fundus: Sammelkarte nur einmal vergeben', (() => { const c = [{ id: 'h', t: 'Sammel Notiz', v: uv([0, 1], [1, 1], [2, 1]) }]; const it = [{ id: 'a', t: 'Sammel eins', v: uv([0, 1], [1, 0.9]) }, { id: 'b', t: 'Sammel zwei', v: uv([0, 1], [2, 0.9]) }]; return Object.keys(fundusAssign(it, c, new Set(['a', 'b']), -9)).length; })(), 1);
   t('Fundus: passende Karte ueber der Schwelle', (fundusBest(Object.assign({ bf: 0 }, gA), [{ id: 'c1', t: 'Notiz', v: uv([0, 1], [2, 0.2]), b: 0 }, { id: 'c2', v: uv([6, 1]), b: 0 }], 0.5) || {}).c.id, 'c1');
   t('Nano: NICHTS', parseNovelty(' NICHTS.').nothing, 1);
   t('Nano: NEU', parseNovelty('NEU: Der Kongress lädt Huang vor.').neu, 'Der Kongress lädt Huang vor.');
