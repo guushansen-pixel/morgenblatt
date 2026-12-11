@@ -1037,7 +1037,7 @@ function ago(t) { const h = (Date.now() - t) / H; return h < 1 ? 'vor ' + Math.m
 // Schwellen am 2026-12-11 mit 160 echten Meldungen geeicht: Abstand zur Grundlinie
 // >= 0,115 = dieselbe Geschichte (auch Deutsch/Englisch), >= 0,17 = fast wortgleich.
 // =====================================================================
-const MEM_SAME = 0.115, MEM_NEAR = 0.17, MEM_FU = 0.06, MEM_DAYS = 14;   // Fundus (CSLS-Wert, 2.5.1): Schwelle, wird unten geeicht
+const MEM_SAME = 0.115, MEM_NEAR = 0.17, MEM_FU = 0.06, MEM_DAYS = 14, MEM_STORY = 0.10;   // MEM_STORY (2.6): Fortsetzung ueber Tage, z. B. Nvidia-Schmuggel 8.->9.12. = 0,106   // Fundus (CSLS-Wert, 2.5.1): Schwelle, wird unten geeicht
 const EMB = { w: null, st: 'aus', seq: 0, wait: new Map(), vec: new Map() };
 async function embInit() {
   if (EMB.st !== 'aus') return EMB.st;
@@ -1090,6 +1090,31 @@ function sameStories(pool, thr) {
     out.push({ rep: x, others });
   });
   return out;
+}
+/**
+ * Seit 2.6: Geschichten der Woche aus dem Gedaechtnis (rein). mem [{id, t, s, src, seen, at, v}].
+ * Paare ueber der Schwelle werden verbunden, aber nur wenn die beiden Gruppen im Mittel noch
+ * zusammenpassen (verhindert Ketten wie „alles ueber den FC Bayern“). Zaehlt nur, was an
+ * mindestens zwei Tagen in deinen Ausgaben stand.
+ */
+function memStories(mem, fromYmd, thr) {
+  const L = mem.filter(m => m.v && m.seen && m.seen >= fromYmd);
+  if (L.length < 2) return [];
+  const ref = sampleOf(L.map(m => m.v), 150), B = L.map(m => baseOf(m.v, ref)), n = L.length;
+  const M = []; for (let i = 0; i < n; i++) { M[i] = []; for (let j = 0; j < n; j++) M[i][j] = i === j ? 1 : cosv(L[i].v, L[j].v) - (B[i] + B[j]) / 2; }
+  const pairs = []; for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (M[i][j] >= thr) pairs.push([M[i][j], i, j]);
+  pairs.sort((a, b) => b[0] - a[0]);
+  const grp = L.map((_, i) => [i]), of = L.map((_, i) => i);
+  pairs.forEach(([, i, j]) => {
+    const a = of[i], b = of[j]; if (a === b) return;
+    let sum = 0, cnt = 0; grp[a].forEach(x => grp[b].forEach(y => { sum += M[x][y]; cnt++; }));
+    if (sum / cnt < thr - 0.03) return;
+    grp[b].forEach(y => { of[y] = a; grp[a].push(y); }); grp[b] = [];
+  });
+  return grp.filter(g => g.length >= 2).map(g => {
+    const list = g.map(i => L[i]).sort((a, b) => a.seen < b.seen ? -1 : a.seen > b.seen ? 1 : (a.at || 0) - (b.at || 0));
+    return { id: 'm' + list.map(m => m.id).sort()[0], t: list[list.length - 1].t, mem: list, days: new Set(list.map(m => m.seen)).size };
+  }).filter(st => st.days >= 2).sort((a, b) => b.days - a.days || b.mem.length - a.mem.length);
 }
 /** Bekannte Geschichte (rein): aehnlichster frueher gezeigter Eintrag ueber der Schwelle. */
 function knownMatch(x, mem, thr) {
@@ -1213,6 +1238,15 @@ async function memSeed(today) {
   await memPut(recs.map(r => memRec(r.it, r.seen)));
 }
 function memRec(it, seen) { const v = vecOf(it.id); return { id: it.id, q: packVec(v), v, t: it.t, s: String(it.s || '').slice(0, 200), src: srcName(it), topic: it.topic, seen: seen || '', at: Date.now() }; }
+// ---- Meldungsliste fuer Fundus (seit 2.6, Fundus 2.14 zeigt „Neu in Morgenblatt“)
+/** Was Fundus bekommt: die Meldungen deiner Ausgaben der letzten 14 Tage, mit Vektor - keine Reaktionen, kein Profil. */
+function newsJson() {
+  const items = [...MEMDB.map.values()].filter(m => m.v && m.seen).sort((a, b) => a.seen < b.seen ? 1 : a.seen > b.seen ? -1 : 0).slice(0, 300)
+    .map(m => { const it = db.items.find(i => i.id === m.id) || {}; return { id: m.id, t: m.t, s: String(m.s || '').slice(0, 160), l: it.l || '', src: m.src || '', seen: m.seen, v: m.q || packVec(m.v) }; });
+  return JSON.stringify({ at: Date.now(), model: 'multilingual-e5-small', items });
+}
+function publishNews() { if (!bridge || !bridge.publishNews) return; try { bridge.publishNews(newsJson()); } catch (e) { } }
+window.mbDebug = { newsJson: () => newsJson() };   // Browser-Test
 // ---- Fundus-Inhaltsliste (Fundus 2.13)
 let fundusCards = null;
 function loadFundus() {
@@ -1280,6 +1314,7 @@ async function deepen(ed) {
     // 6) Gedaechtnis fortschreiben: was heute in der Ausgabe steht
     await memPut(P.filter(x => x.inEd).map(x => memRec(x.it, today)));
     deep.done = 1; saveAll(); deepMsg('');
+    publishNews();
     // 7) Gemini Nano: was ist neu, worin unterscheiden sich die Quellen
     if (!Nano.ready()) return;
     for (const id of Object.keys(deep.known)) {
@@ -1358,8 +1393,9 @@ function renderToday() {
     else if (items.length >= 4 && Nano.ready() && !briefFailed[ed.at]) { h += '<div class="brief wait"><h4>Heute wichtig</h4><p>✨ Gemini Nano liest die Ausgabe …</p></div>'; makeBrief(ed, items); }
   }
   if (!viewEd && ed.mag) {
-    const sts = weekStories(Date.now(), db.items, db.follow, db.eds).slice(0, 2);
-    if (sts.length) h += '<div class="glance mag"><h4>Geschichten der Woche</h4>' + sts.map(st => '<a href="#" data-week="1"><span title="Meldungen">' + st.items.length + '×</span><b class="grow" style="font-weight:600">' + esc(st.t) + '</b></a>' +
+    const sts = allWeekStories(Date.now()).slice(0, 3);
+    autoDossiers(sts, rerenderToday);
+    if (sts.length) h += '<div class="glance mag"><h4>Geschichten der Woche</h4>' + sts.map(st => '<a href="#" data-week="1"><span title="Tage">' + esc(storyDays(st)) + '</span><b class="grow" style="font-weight:600">' + esc(st.t) + '</b></a>' +
       (dossiers[st.id] ? '<div class="small" style="padding:0 0 8px 74px;opacity:.85">' + esc(dossiers[st.id].x) + '</div>' : '')).join('') + '</div>';
   }
   // Sonntags: Hinweis auf den Wochenrueckblick
@@ -1802,18 +1838,50 @@ function dossierPrompt(st) {
     st.items.map(it => '- ' + fmtDay(ymd(it.d || it.f)).replace(/ \d{4}$/, '') + ': ' + it.t + (it.s && it.s !== it.t ? ' – ' + it.s.slice(0, 160) : '')).join('\n').slice(0, 3200);
 }
 const dossiers = load('morgenblatt.dossiers.v1', {});   // {storyId: {at, x}}
+/** Seit 2.6: verfolgte Geschichten + Geschichten aus dem Gedaechtnis + Stichwort-Fortsetzungen (ohne Doppelte). */
+let weekMemAsked = false;
+function allWeekStories(now) {
+  const kw = weekStories(now, db.items, db.follow, db.eds);
+  if (db.settings.memory === false) return kw;
+  if (!MEMDB.loaded) {
+    if (!weekMemAsked) { weekMemAsked = true; memLoad().then(() => { rerenderToday(); if ($('s-archive').classList.contains('active')) renderWeek(); }).catch(() => { }); }
+    return kw;
+  }
+  const sem = memStories([...MEMDB.map.values()], ymd(now - 6 * D), MEM_STORY).slice(0, 6).map(st => ({ id: st.id, t: st.t, sem: true, days: st.days,
+    items: st.mem.map(m => { const it = db.items.find(i => i.id === m.id) || {}; return { id: m.id, t: m.t, s: m.s, l: it.l, d: Date.parse(m.seen + 'T12:00:00'), src: m.src }; }).slice(-8) }));
+  const ids = new Set(); sem.forEach(st => st.items.forEach(i => ids.add(i.id)));
+  const fol = kw.filter(st => st.fol), rest = kw.filter(st => !st.fol && !st.items.some(i => ids.has(i.id)));
+  return fol.concat(sem, rest).slice(0, 6);
+}
+/** Seit 2.6: „Stand der Dinge“ von Gemini Nano fuer die obersten Geschichten, ohne Knopfdruck. */
+const dosRun = {};
+async function autoDossiers(list, after) {
+  if (!Nano.ready()) return;
+  for (const st of list) {
+    if (dossiers[st.id] || dosRun[st.id] || st.items.length < 2) continue;
+    dosRun[st.id] = 1;
+    try {
+      const out = String(await Nano.prompt(dossierPrompt(st))).trim();
+      if (out) { dossiers[st.id] = { at: Date.now(), x: out.replace(/^\s*[-*•]\s*/gm, '').replace(/\n+/g, ' ') }; store('morgenblatt.dossiers.v1', dossiers); after && after(); }
+    } catch (e) { }
+  }
+}
+/** Seit 2.6: kleine Zeitleiste „Mo · Mi · Fr“ (rein). */
+function storyDays(st) { const out = []; st.items.forEach(it => { const w = WD[new Date(it.d || it.f).getDay()].slice(0, 2); if (out[out.length - 1] !== w) out.push(w); }); return out.join(' → '); }
 function dossierText(st) { const d = dossiers[st.id]; return 'Geschichte der Woche: ' + st.t + '\n\n' + (d ? d.x + '\n\n' : '') + st.items.map(it => '- ' + ymd(it.d || it.f) + ' ' + it.t + (it.l ? ' ' + it.l : '')).join('\n'); }
 function renderWeek() {
   const w = weekData(Date.now());
   const tn = id => (topicById(id) || { name: id }).name;
   if (!w.shown) { $('week').innerHTML = '<div class="muted small">Noch keine Ausgaben in den letzten 7 Tagen.</div>'; return; }
   const lw = Object.entries(db.w.word).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k]) => k);
-  const stories = weekStories(Date.now(), db.items, db.follow, db.eds);
+  const stories = allWeekStories(Date.now());
+  autoDossiers(stories.slice(0, 3), () => { if ($('s-archive').classList.contains('active')) renderWeek(); });
   Object.keys(dossiers).forEach(id => { if (Date.now() - dossiers[id].at > 14 * D) delete dossiers[id]; });
   const storiesHtml = list => !list.length ? '<div class="muted small" style="margin-top:10px">Noch keine Geschichte über mehrere Tage. ⋯ → „Geschichte verfolgen“ sammelt sie hier.</div>' :
-    '<div class="small" style="margin-top:12px"><b>Geschichten der Woche</b></div>' + list.map(st => '<div class="story"><div class="st-h">' + (st.fol ? '<span class="tag fol">Verfolgt</span>' : '<span class="tag cont">Fortsetzung</span>') + esc(st.t) + '</div>' +
-      (dossiers[st.id] ? '<div class="sum"><b>Dossier (Gemini Nano)</b>' + esc(dossiers[st.id].x) + '</div>' : '') +
-      '<ol class="small">' + st.items.map(it => '<li><span class="muted">' + esc(WD[new Date(it.d || it.f).getDay()].slice(0, 2)) + '</span> ' + (it.l ? '<a href="' + esc(it.l) + '" target="_blank" rel="noopener">' + esc(it.t) + '</a>' : esc(it.t)) + '</li>').join('') + '</ol>' +
+    '<div class="small" style="margin-top:12px"><b>Geschichten der Woche</b></div>' + list.map(st => '<div class="story"><div class="st-h">' + (st.fol ? '<span class="tag fol">Verfolgt</span>' : st.sem ? '<span class="tag cont">' + st.days + ' Tage</span>' : '<span class="tag cont">Fortsetzung</span>') + esc(st.t) + '</div>' +
+      '<div class="muted small" style="margin:2px 0 4px">' + esc(storyDays(st)) + '</div>' +
+      (dossiers[st.id] ? '<div class="sum"><b>Stand der Dinge (Gemini Nano)</b>' + esc(dossiers[st.id].x) + '</div>' : '') +
+      '<ol class="small">' + st.items.map(it => '<li><span class="muted">' + esc(WD[new Date(it.d || it.f).getDay()].slice(0, 2)) + '</span> ' + (it.src ? '<span class="muted">' + esc(it.src) + ':</span> ' : '') + (it.l ? '<a href="' + esc(it.l) + '" target="_blank" rel="noopener">' + esc(it.t) + '</a>' : esc(it.t)) + '</li>').join('') + '</ol>' +
       '<div class="row">' + (Nano.ready() && !dossiers[st.id] ? '<button class="small grow" data-dos="' + st.id + '">✨ Dossier schreiben</button>' : '') + '<button class="small ghost grow" data-dosfu="' + st.id + '">🔖 an Fundus</button></div></div>').join('');
   $('week').innerHTML = '<div class="row"><div class="grow"><div class="big">' + w.up.length + ' 👍 · ' + w.ok.length + ' ok · ' + w.down.length + ' 👎</div><div class="muted small">' + w.days + (w.days === 1 ? ' Tag' : ' Tage') + ' gelesen · ' + w.shown + ' Meldungen</div></div></div>' +
     (w.topics.length ? '<div class="small" style="margin-top:10px"><b>Am meisten gemocht:</b> ' + esc(w.topics.slice(0, 4).map(([k, n]) => tn(k) + ' (' + n + ')').join(', ')) + '</div>' : '') +
@@ -2082,6 +2150,9 @@ window.mbTests = function () {
   t('Bekannt: nicht sich selbst', knownMatch(gA, [{ id: 'a', v: gA.v, b: 0 }], 0.5), null);
   t('Interesse: erst ab 4 Gemochten', interestOf(gA, [gA2, gA3], []), 0);
   t('Interesse: naeher am Gemochten', interestOf(gA, [gA2, gA3, { v: uv([0, 1], [6, 0.2]), b: 0 }, { v: uv([0, 1], [7, 0.2]), b: 0 }], [{ v: uv([2, 1]), b: 0 }, { v: uv([5, 1]), b: 0 }]) > 0.5, true);
+  t('Wochen-Geschichte: an zwei Tagen = eine Geschichte', (() => { const m = [{ id: 'a1', t: 'A', seen: '2026-12-08', v: uv([0, 1], [1, 0.1]) }, { id: 'a2', t: 'A2', seen: '2026-12-10', v: uv([0, 1], [1, 0.15]) }, { id: 'b', t: 'B', seen: '2026-12-08', v: uv([5, 1]) }, { id: 'c', t: 'C', seen: '2026-12-10', v: uv([6, 1]) }]; const r = memStories(m, '2026-12-05', 0.115); return r.length + ' ' + (r[0] && r[0].days) + ' ' + (r[0] && r[0].t); })(), '1 2 A2');
+  t('Wochen-Geschichte: nur ein Tag zaehlt nicht', memStories([{ id: 'a1', t: 'A', seen: '2026-12-08', v: uv([0, 1], [1, 0.1]) }, { id: 'a2', t: 'A2', seen: '2026-12-08', v: uv([0, 1], [1, 0.15]) }, { id: 'b', t: 'B', seen: '2026-12-09', v: uv([5, 1]) }], '2026-12-05', 0.115).length, 0);
+  t('Wochen-Geschichte: Zeitleiste', storyDays({ items: [{ d: Date.parse('2026-12-07T12:00:00') }, { d: Date.parse('2026-12-07T13:00:00') }, { d: Date.parse('2026-12-09T12:00:00') }] }), 'Mo → Mi');
   t('Fundus: Stichwort-Abgleich', [fuShare('Quantencomputer-Debatte um Bitcoin', 'Quantencomputer als Risiko'), fuShare('Arena-Bürgerentscheid Würzburg', 'Dipbach: zwei neue Ministrantinnen')].join(), 'true,false');
   t('Fundus: Sammelkarte nur einmal vergeben', (() => { const c = [{ id: 'h', t: 'Sammel Notiz', v: uv([0, 1], [1, 1], [2, 1]) }]; const it = [{ id: 'a', t: 'Sammel eins', v: uv([0, 1], [1, 0.9]) }, { id: 'b', t: 'Sammel zwei', v: uv([0, 1], [2, 0.9]) }]; return Object.keys(fundusAssign(it, c, new Set(['a', 'b']), -9)).length; })(), 1);
   t('Fundus: passende Karte ueber der Schwelle', (fundusBest(Object.assign({ bf: 0 }, gA), [{ id: 'c1', t: 'Notiz', v: uv([0, 1], [2, 0.2]), b: 0 }, { id: 'c2', v: uv([6, 1]), b: 0 }], 0.5) || {}).c.id, 'c1');

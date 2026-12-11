@@ -250,6 +250,10 @@ public class MbBridge {
         }).start();
     }
 
+    /** Seit 2.6: Meldungsliste fuer Fundus ablegen (MbNews, nur Daniels Apps). */
+    @JavascriptInterface
+    public void publishNews(final String json) { new Thread(() -> MbNews.write(activity, json)).start(); }
+
     @JavascriptInterface
     public void openFundus(final String cardId) {
         activity.runOnUiThread(() -> {

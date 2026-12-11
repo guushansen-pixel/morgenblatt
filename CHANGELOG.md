@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.6 (2026-12-11)
+
+- **Wochen-Geschichten aus dem Gedächtnis**: Geschichten, die an mehreren Tagen in deinen Ausgaben
+  standen, werden nach Bedeutung erkannt (auch über Quellen und Sprachen), mit Zeitleiste
+  („Di → Mi“). Wochenend-Magazin oben die drei wichtigsten, Archiv bis zu sechs. „Stand der Dinge“
+  schreibt Gemini Nano ohne Knopfdruck. Schwelle MEM_STORY 0,10 (Nvidia-Schmuggel 8.→9.12. = 0,106).
+- **Meldungsliste für Fundus**: Titel, Link, Quelle, Tag und Vektor der Meldungen deiner Ausgaben
+  der letzten 14 Tage (MbNews-Provider, nur Daniels Apps) – Fundus 2.14 zeigt damit „Neu in Morgenblatt“.
+
 ## 2.5.1 (2026-12-11)
 
 - Fundus-Treffer strenger („Dipbach-Ministrantinnen“ unter Arena- und Bayern-Meldungen): Karten, die

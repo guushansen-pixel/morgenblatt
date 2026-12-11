@@ -60,7 +60,7 @@ $javaDir = Join-Path $appDir ("app\src\main\java\" + $PackageId.Replace('.', '\'
 # --- Java-Quellen: Bruecke, Morgenausgabe (seit 2.0), Gemini Nano (seit 2.0),
 #     Health-OS-Tagesbericht (seit 2.2; Original in ..health-loggerandroid-src) ----
 # AssetHost + MbMigrate (seit 2.5): Seite unter https://appassets.androidplatform.net (Bedeutungsmodell)
-foreach ($f in 'MbBridge', 'MbMorning', 'MbAi', 'HealthOsBridge', 'AssetHost', 'MbMigrate') {
+foreach ($f in 'MbBridge', 'MbMorning', 'MbAi', 'HealthOsBridge', 'AssetHost', 'MbMigrate', 'MbNews') {
     $src = [System.IO.File]::ReadAllText((Join-Path $ProjectRoot "android-src\$f.java"))
     $src = Replace-Once $src 'package __PACKAGE__;' "package $PackageId;" "package-Platzhalter in $f"
     Write-TextNoBom -Path (Join-Path $javaDir "$f.java") -Content $src
@@ -79,6 +79,8 @@ $manifest = Replace-Once $manifest '</activity>' @'
 </activity>
 
         <!-- Morgenausgabe (seit 2.0): Alarm, Neustart und App-Update (MbMorning.java) -->
+        <!-- Seit 2.6: Meldungsliste fuer Fundus (Signatur-Check im Provider) -->
+        <provider android:name=".MbNews" android:authorities="com.daniel.morgenblatt.news" android:exported="true" />
         <receiver android:name=".MbMorning" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

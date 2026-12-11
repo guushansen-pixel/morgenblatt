@@ -28,7 +28,7 @@ APK bauen über den Wrapper (Brücke `MbAndroid`, Schalter `-Online`):
 
 ```powershell
 cd "D:\claude code projects\morgenblatt"
-.\build.ps1 -VersionName "2.5.1" -VersionCode 10 -Release   # signiert -> dist\morgenblatt-<v>.apk
+.\build.ps1 -VersionName "2.6" -VersionCode 11 -Release   # signiert -> dist\morgenblatt-<v>.apk
 ```
 
 Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
@@ -97,6 +97,12 @@ Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
   `knownMatch`, `interestOf`, `fundusBest`, `parseNovelty`. Schwellen `MEM_SAME` 0,115 /
   `MEM_NEAR` 0,17 (am 2026-12-11 mit 160 echten Meldungen geeicht), `MEM_FU` 0,06 (seit 2.5.1 CSLS-Wert in `fundusAssign`, ohne seltenes gemeinsames Wort + `FU_NOWORD` 0,05, Karte max. 1x).
   Test im Browser: `window.MB_FAKE_NANO` (Funktion Text -> Antwort), `window.MB_FAKE_FUNDUS`.
+- Wochen-Geschichten (2.6): `memStories` (rein, Paare >= `MEM_STORY` 0,10 mit Mittelwert-Bremse gegen
+  Ketten, mind. 2 Tage), `allWeekStories` (verfolgte + Gedächtnis + Stichwort-Fortsetzungen),
+  `autoDossiers` (Nano, ohne Knopf). Meldungsliste: `newsJson`/`publishNews` nach `deepen` ->
+  `MbAndroid.publishNews` -> `MbNews.java` (`content://com.daniel.morgenblatt.news/items`, Signatur-Check).
+  Browser: `window.mbDebug.newsJson()`. Achtung Browser-Test: IndexedDB unter localhost kann nach
+  abgebrochenem `deleteDatabase` haengen - dann unter 127.0.0.1:8290 testen.
 - Adresse (2.5): Seite unter `https://appassets.androidplatform.net/www/` (`AssetHost.java`),
   erster Start über `www/migrate.html` (`MbMigrate.java`) – localStorage hängt an der Adresse.
   Fundus: `MbAndroid.fundusIndex` -> `content://com.daniel.fundus.index/cards`, `openFundus`.
@@ -117,3 +123,4 @@ Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
 7. Wetter mit DWD-Warnungen, Prime-Topspiel, Wochenend-Magazin, Quellen-Hausmeister (2.3)
 8. KOSPI, Warum bewegt sich das?, Termine des Tages, Tagesform aus HealthLog (2.4)
 9. Gedächtnis (nur was neu ist), Fundus-Verbindung, Blickwinkel (2.5)
+10. Wochen-Geschichten aus dem Gedächtnis, Meldungsliste für Fundus (2.6)

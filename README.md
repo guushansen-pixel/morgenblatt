@@ -36,7 +36,8 @@ Cloud-KI.
 - **Tagesform** (2.4): Oura-Werte über HealthLog mit Kurzanalyse.
 - **Warum bewegt sich das?** und **Termine des Tages** (2.4): Kurse erklärt, Wirtschaftsdaten und Quartalszahlen.
 - **Gedächtnis** (2.5): Bekanntes klappt ein, nur das Neue bleibt; Doppeltes wird eins; Blickwinkel der Quellen.
-- **Fundus-Verbindung** (2.5): „passt zu deiner Notiz“.
+- **Fundus-Verbindung** (2.5): „passt zu deiner Notiz“; seit 2.6 auch umgekehrt („Neu in Morgenblatt“ in Fundus).
+- **Wochen-Geschichten** (2.6): was dich über mehrere Tage begleitet hat, mit Zeitleiste und Stand der Dinge.
 
 ### Zahlen-Quellen (2.1, kostenlos, ohne Schlüssel)
 
