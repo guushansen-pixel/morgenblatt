@@ -20,11 +20,15 @@ Nach jedem Test `localStorage.clear()` im Testtab (Schlüssel
 `morgenblatt.*.v1`). Achtung, der Browser-Pane hat mehrere Tabs: erst
 prüfen, dass der Tab auf Port 8290 steht.
 
+Seit 2.5 braucht die App das Bedeutungsmodell: `web/models/` und `web/vendor/` sind
+gitignored und werden aus `..\second-brain\web\` kopiert (dort per `tools/fetch-ai.mjs`
+geholt). `build.ps1` bricht ab, wenn sie fehlen.
+
 APK bauen über den Wrapper (Brücke `MbAndroid`, Schalter `-Online`):
 
 ```powershell
 cd "D:\claude code projects\morgenblatt"
-.\build.ps1 -VersionName "2.4" -VersionCode 8 -Release   # signiert -> dist\morgenblatt-<v>.apk
+.\build.ps1 -VersionName "2.5" -VersionCode 9 -Release   # signiert -> dist\morgenblatt-<v>.apk
 ```
 
 Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
@@ -87,6 +91,15 @@ Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
   `fetchFF` cacht in `morgenblatt.ffcal.v1` (ForexFactory drosselt mit 429 / HTML-Seite).
 - Tagesform (2.4): `MbBridge.ouraMorning` fragt `content://com.daniel.healthlog.inbox/oura` (HealthLog 2.5),
   Antwort `window.mbOura`, Speicher `morgenblatt.oura.v1`; `formFacts` (rein), `formHtml`, `askOura`.
+- Gedächtnis (2.5): `embed-worker.js` (aus Fundus), `EMB`/`embInit`/`embed`, IndexedDB `morgenblatt`
+  Store `mem` (int8-Vektoren der gezeigten Meldungen, 14 Tage), `deepen(ed)` nach dem Rendern
+  -> `ed.deep` {known, nothing, neu, also, view, fundus, fit}. Reine Teile: `sameStories`,
+  `knownMatch`, `interestOf`, `fundusBest`, `parseNovelty`. Schwellen `MEM_SAME` 0,115 /
+  `MEM_NEAR` 0,17 (am 2026-12-11 mit 160 echten Meldungen geeicht), `MEM_FU` 0,06.
+  Test im Browser: `window.MB_FAKE_NANO` (Funktion Text -> Antwort), `window.MB_FAKE_FUNDUS`.
+- Adresse (2.5): Seite unter `https://appassets.androidplatform.net/www/` (`AssetHost.java`),
+  erster Start über `www/migrate.html` (`MbMigrate.java`) – localStorage hängt an der Adresse.
+  Fundus: `MbAndroid.fundusIndex` -> `content://com.daniel.fundus.index/cards`, `openFundus`.
 - Zurück-Geste: das Template ruft `webView.goBack()`, die App legt deshalb
   eigene `history.pushState`-Einträge für Tabs und Dialoge an.
 - Links öffnen per `<a href>` im externen Browser (Template:
@@ -103,3 +116,4 @@ Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
 6. Lernen ohne Daumen, Free-TV/Prime, Health-OS-Anschluss, Geschichten der Woche (2.2)
 7. Wetter mit DWD-Warnungen, Prime-Topspiel, Wochenend-Magazin, Quellen-Hausmeister (2.3)
 8. KOSPI, Warum bewegt sich das?, Termine des Tages, Tagesform aus HealthLog (2.4)
+9. Gedächtnis (nur was neu ist), Fundus-Verbindung, Blickwinkel (2.5)

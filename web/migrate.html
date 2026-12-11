@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Morgenblatt</title>
+<style>body{margin:0;display:flex;align-items:center;justify-content:center;height:100vh;font:16px system-ui,sans-serif;background:#F5F3EE;color:#17202E}</style></head>
+<body><div>Morgenblatt zieht um …</div>
+<script>
+// Einmaliger Umzug (seit 2.5, MbMigrate.java): alte Daten unter file:// einsammeln und an die
+// neue Adresse (https://appassets.androidplatform.net/www/) weitergeben.
+(function () {
+  var out = {};
+  try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); out[k] = localStorage.getItem(k); } } catch (e) { }
+  try { if (window.MbAndroid && MbAndroid.migrateSave) MbAndroid.migrateSave(JSON.stringify(out)); } catch (e) { }
+  location.replace('https://appassets.androidplatform.net/www/index.html');
+})();
+</script></body></html>

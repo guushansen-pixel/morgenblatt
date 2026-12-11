@@ -78,6 +78,13 @@ h2.sec { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color
 .qs i.up { color: var(--good); } .qs i.dn { color: var(--bad); }
 .gm { display: flex; gap: 8px; align-items: baseline; padding: 7px 2px 0; margin-top: 7px; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.35; }
 .gm + .gm { margin-top: 0; }
+.deep { margin: 0 0 12px; padding: 8px 12px; border-radius: 12px; background: var(--chip); color: var(--muted); font-size: 13px; }
+details.slim { margin: 0 0 6px; } details.slim > summary { list-style: none; cursor: pointer; padding: 8px 2px; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); }
+details.slim > summary::-webkit-details-marker { display: none; } details.slim[open] > summary { color: var(--txt); }
+.art .neu { margin: 6px 0; padding: 6px 10px; border-left: 3px solid var(--good); background: var(--chip); border-radius: 0 8px 8px 0; font-size: 14px; }
+.art .view { margin: 6px 0; font-size: 14px; color: var(--muted); }
+.art .fulink { display: inline-block; margin: 4px 0 2px; font-size: 14px; color: var(--warn); text-decoration: none; }
+.tag.fit { background: var(--good); color: #fff; }
 .gm.form { border-top: none; margin-top: 0; padding-top: 0; padding-bottom: 8px; line-height: 1.35; }
 .gm.form + .gm.wx { border-top: 1px solid var(--line); padding-top: 8px; }
 .qs div[data-q] { cursor: pointer; } .qs div.on { outline: 2px solid var(--acc); }
@@ -216,6 +223,18 @@ nav#tabs button.on { color: var(--acc); font-weight: 700; background: var(--chip
 <div id="toast"></div>
 
 <script>
+// Einmaliger Umzug (seit 2.5): Daten aus der alten file://-Adresse uebernehmen (MbMigrate.java, migrate.html)
+(function () {
+  try {
+    if (!window.MbAndroid || !MbAndroid.migrateTake) return;
+    var j = MbAndroid.migrateTake(); if (!j) return;
+    var o = JSON.parse(j);
+    if (!localStorage.getItem('morgenblatt.topics.v1')) Object.keys(o).forEach(function (k) { localStorage.setItem(k, o[k]); });
+    MbAndroid.migrateDone();
+  } catch (e) { /* Datei bleibt liegen, naechster Start versucht es wieder */ }
+})();
+</script>
+<script>
 (function () {
 'use strict';
 // =====================================================================
@@ -294,7 +313,8 @@ const DEFAULT_SETTINGS = { size: 12, perTopic: 3, theme: 'auto', maxAgeH: 36, po
   surprises: 3, morning: true, mHour: 7, mMin: 0,         // seit 2.0
   numbers: true,                                          // seit 2.1: Kurse und Ergebnisse oben
   quotes: true, weather: true, weekendMag: true,          // seit 2.3
-  cal: true, form: true };                                // seit 2.4: Termine des Tages, Tagesform aus HealthLog        // seit 2.3: Kurse abschaltbar, Wetter, Wochenend-Magazin
+  cal: true, form: true,                                  // seit 2.4
+  memory: true };                                         // seit 2.5: Gedaechtnis (Bedeutungsmodell auf dem Geraet)                                // seit 2.4: Termine des Tages, Tagesform aus HealthLog        // seit 2.3: Kurse abschaltbar, Wetter, Wochenend-Magazin
 const SEED_VER = 2;       // 2 = Ueberraschungs-Pool; neue Seed-Quellen kommen per Migration dazu
 const PER_SOURCE = 2;     // hoechstens 2 Meldungen einer Quelle je Rubrik (Vielfalt)
 
@@ -1011,18 +1031,268 @@ const WD = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag'
 const MO = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 function fmtDay(d) { const x = new Date(d + 'T12:00:00'); return WD[x.getDay()] + ', ' + x.getDate() + '. ' + MO[x.getMonth()] + ' ' + x.getFullYear(); }
 function ago(t) { const h = (Date.now() - t) / H; return h < 1 ? 'vor ' + Math.max(1, Math.round(h * 60)) + ' min' : h < 24 ? 'vor ' + Math.round(h) + ' h' : (Math.round(h / 24) === 1 ? 'gestern' : 'vor ' + Math.round(h / 24) + ' Tagen'); }
+// =====================================================================
+// Gedaechtnis (seit 2.5): Die Zeitung weiss, was du schon kennst. Bedeutungsmodell
+// multilingual-e5-small (int8) auf dem Geraet wie in Fundus (embed-worker.js, models/, vendor/).
+// Schwellen am 2026-12-11 mit 160 echten Meldungen geeicht: Abstand zur Grundlinie
+// >= 0,115 = dieselbe Geschichte (auch Deutsch/Englisch), >= 0,17 = fast wortgleich.
+// =====================================================================
+const MEM_SAME = 0.115, MEM_NEAR = 0.17, MEM_FU = 0.06, MEM_DAYS = 14;   // Fundus: Treffer ab 0,06, Rauschen bis 0,03 (geeicht mit Testkarten)
+const EMB = { w: null, st: 'aus', seq: 0, wait: new Map(), vec: new Map() };
+async function embInit() {
+  if (EMB.st !== 'aus') return EMB.st;
+  EMB.st = 'lädt';
+  try { const r = await fetch('models/Xenova/multilingual-e5-small/config.json'); if (!r.ok) throw new Error('fehlt'); }
+  catch (e) { EMB.st = 'fehlt'; return EMB.st; }
+  try { EMB.w = new Worker('embed-worker.js', { type: 'module' }); } catch (e) { EMB.st = 'fehler'; return EMB.st; }
+  EMB.w.onmessage = e => {
+    const m = e.data;
+    if (m.type === 'failed') { EMB.st = 'fehler'; EMB.wait.forEach(w => w.rej(new Error(m.error))); EMB.wait.clear(); return; }
+    if (m.type) return;
+    const w = EMB.wait.get(m.id); if (!w) return; EMB.wait.delete(m.id);
+    if (m.error) w.rej(new Error(m.error)); else w.res(m);
+  };
+  EMB.st = 'bereit'; return EMB.st;
+}
+function embed(texts) {
+  return new Promise((res, rej) => {
+    const id = ++EMB.seq;
+    EMB.wait.set(id, { res: m => { const out = []; for (let i = 0; i < texts.length; i++) out.push(m.data.slice(i * m.dim, (i + 1) * m.dim)); res(out); }, rej });
+    EMB.w.postMessage({ id, texts });
+  });
+}
+const passageOf = it => 'passage: ' + String(it.t || '') + '. ' + String(it.s || '').slice(0, 160);
+function cosv(a, b) { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; }
+/** int8-Base64 <-> Vektor (rein), Format wie Fundus (AI.packVec). */
+function packVec(v) { let s = ''; for (let i = 0; i < v.length; i++) s += String.fromCharCode(Math.max(-127, Math.min(127, Math.round(v[i] * 127))) & 255); return btoa(s); }
+function unpackVec(b64) {
+  const s = atob(b64), v = new Float32Array(s.length); let n = 0;
+  for (let i = 0; i < s.length; i++) { let c = s.charCodeAt(i); if (c > 127) c -= 256; v[i] = c / 127; n += v[i] * v[i]; }
+  n = Math.sqrt(n) || 1; for (let i = 0; i < v.length; i++) v[i] /= n;
+  return v;
+}
+/** Grundlinie (rein): mittlere Aehnlichkeit zu einer Referenz-Stichprobe. */
+function baseOf(v, ref) { let s = 0, n = 0; for (const r of ref) if (r !== v) { s += cosv(v, r); n++; } return n ? s / n : 0.8; }
+function marginOf(a, b) { return cosv(a.v, b.v) - ((a.b || 0) + (b.b || 0)) / 2; }
+function sampleOf(list, n) { if (list.length <= n) return list.slice(); const step = list.length / n, out = []; for (let i = 0; i < n; i++) out.push(list[Math.floor(i * step)]); return out; }
+/**
+ * Dieselbe Geschichte mehrfach im Stapel (rein): pool [{id, v, b, src, inEd, s}].
+ * Vertreter ist die Meldung aus der Ausgabe mit dem hoechsten Wert; andere Quellen kommen dazu.
+ */
+function sameStories(pool, thr) {
+  const order = pool.slice().sort((a, b) => (b.inEd ? 1 : 0) - (a.inEd ? 1 : 0) || (b.s || 0) - (a.s || 0));
+  const used = new Set(), out = [];
+  order.forEach(x => {
+    if (used.has(x.id)) return;
+    const others = order.filter(o => o !== x && !used.has(o.id) && marginOf(x, o) >= thr);
+    if (!others.length) return;
+    used.add(x.id); others.forEach(o => used.add(o.id));
+    out.push({ rep: x, others });
+  });
+  return out;
+}
+/** Bekannte Geschichte (rein): aehnlichster frueher gezeigter Eintrag ueber der Schwelle. */
+function knownMatch(x, mem, thr) {
+  let best = null;
+  mem.forEach(m => { if (m.id === x.id) return; const k = marginOf(x, m); if (k >= thr && (!best || k > best.k)) best = { m, k }; });
+  return best;
+}
+/** Feines Interesse (rein): Naehe zu Gemochtem minus Naehe zu Abgelehntem (je die 3 naechsten). */
+function interestOf(x, likes, dislikes) {
+  if (likes.length < 4) return 0;
+  const top = list => { const k = list.map(m => marginOf(x, m)).sort((a, b) => b - a).slice(0, 3); return k.length ? k.reduce((a, b) => a + b, 0) / k.length : 0; };
+  return top(likes) - (dislikes.length >= 2 ? top(dislikes) : 0);
+}
+/**
+ * Passende Fundus-Karte (rein): cards [{id, t, v, b}], x.bf = Grundlinie der Meldung gegen die Karten.
+ * Wert = Aehnlichkeit minus Grundlinie der Meldung minus „Allerweltsgrad“ der Karte (b ueber dem Mittel
+ * aller Karten) - so haengt die Schwelle nicht davon ab, wie aehnlich sich die Karten untereinander sind.
+ */
+function fundusBest(x, cards, thr) {
+  let best = null; const mb = cards.length ? cards.reduce((a, c) => a + (c.b || 0), 0) / cards.length : 0;
+  cards.forEach(c => { const k = cosv(x.v, c.v) - (x.bf || 0) - ((c.b || 0) - mb); if (k >= thr && (!best || k > best.k)) best = { c, k }; });
+  return best;
+}
+function noveltyPrompt(it, prev) {
+  return 'Du vergleichst eine neue Nachricht mit dem, was der Leser schon gelesen hat.\n\nSchon gelesen:\n' +
+    prev.map(m => '- ' + m.t + (m.s && m.s !== m.t ? ': ' + m.s : '')).join('\n') + '\n\nNeu:\n' + it.t + (it.s && it.s !== it.t ? ': ' + String(it.s).slice(0, 300) : '') +
+    '\n\nAntworte mit genau einer Zeile. Enthält die neue Nachricht keine wesentliche neue Information, antworte nur: NICHTS. ' +
+    'Sonst beginne mit "NEU:" und nenne in einem kurzen deutschen Satz nur das, was neu ist.';
+}
+/** Antwort von Nano auf noveltyPrompt (rein). */
+function parseNovelty(out) {
+  const t = String(out || '').trim();
+  if (!t || /^\W*nichts\b/i.test(t)) return { nothing: 1 };
+  const m = t.match(/NEU\s*:\s*([\s\S]+)/i);
+  return { neu: (m ? m[1] : t).replace(/\s+/g, ' ').trim().slice(0, 240) };
+}
+function viewPrompt(list) {
+  return 'Mehrere Quellen berichten über dasselbe Ereignis. Sage in einem kurzen deutschen Satz, worin sich die Darstellungen unterscheiden ' +
+    '(Schwerpunkt, Zahlen, Bewertung). Unterscheiden sie sich kaum, sage das. Keine Einleitung, nur was in den Texten steht.\n\n' +
+    list.map(it => '- ' + srcName(it) + ': ' + it.t + (it.s && it.s !== it.t ? ': ' + String(it.s).slice(0, 220) : '')).join('\n');
+}
+// ---- Speicher: IndexedDB "morgenblatt", Store "mem" {id, q, t, s, src, topic, seen, at}
+const MEMDB = { db: null, map: new Map(), loaded: false };
+function idb() {
+  if (MEMDB.db) return Promise.resolve(MEMDB.db);
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('morgenblatt', 1);
+    r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains('mem')) r.result.createObjectStore('mem', { keyPath: 'id' }); };
+    r.onsuccess = () => { MEMDB.db = r.result; res(r.result); }; r.onerror = () => rej(r.error);
+  });
+}
+async function memLoad() {
+  if (MEMDB.loaded) return;
+  const d = await idb(), cut = Date.now() - MEM_DAYS * D, old = [];
+  await new Promise((res, rej) => {
+    const q = d.transaction('mem').objectStore('mem').openCursor();
+    q.onsuccess = () => { const c = q.result; if (!c) return res(); const r = c.value; if (r.at < cut) old.push(r.id); else MEMDB.map.set(r.id, Object.assign(r, { v: unpackVec(r.q) })); c.continue(); };
+    q.onerror = () => rej(q.error);
+  });
+  if (old.length) { const tx = d.transaction('mem', 'readwrite'); old.forEach(id => tx.objectStore('mem').delete(id)); }
+  MEMDB.loaded = true;
+}
+async function memPut(recs) {
+  if (!recs.length) return;
+  const d = await idb();
+  await new Promise(res => { const tx = d.transaction('mem', 'readwrite'); recs.forEach(r => { const o = Object.assign({}, r); delete o.v; delete o.b; tx.objectStore('mem').put(o); MEMDB.map.set(r.id, r); }); tx.oncomplete = res; tx.onerror = res; });
+}
+function vecOf(id) { return EMB.vec.get(id) || (MEMDB.map.get(id) || {}).v || null; }
+async function ensureVecs(list, onProg) {
+  const need = list.filter(it => !vecOf(it.id));
+  for (let i = 0; i < need.length; i += 16) {
+    const part = need.slice(i, i + 16), vs = await embed(part.map(passageOf));
+    vs.forEach((v, k) => EMB.vec.set(part[k].id, v));
+    onProg && onProg(Math.min(need.length, i + 16), need.length);
+  }
+}
+/** Erster Lauf: Ausgaben der letzten Tage ins Gedaechtnis (sonst wirkt es erst ab morgen). */
+async function memSeed(today) {
+  const recs = [];
+  db.eds.filter(e => e.date < today && e.by !== 'claude' && Date.parse(today) - Date.parse(e.date) <= 5 * D).forEach(e => e.ids.forEach(id => {
+    const it = db.items.find(i => i.id === id); if (it && !MEMDB.map.has(id) && recs.length < 80) recs.push({ it, seen: e.date });
+  }));
+  await ensureVecs(recs.map(r => r.it), (d, n) => deepMsg('🧠 Gedächtnis lernt deine letzten Ausgaben … ' + d + '/' + n));
+  await memPut(recs.map(r => memRec(r.it, r.seen)));
+}
+function memRec(it, seen) { const v = vecOf(it.id); return { id: it.id, q: packVec(v), v, t: it.t, s: String(it.s || '').slice(0, 200), src: srcName(it), topic: it.topic, seen: seen || '', at: Date.now() }; }
+// ---- Fundus-Inhaltsliste (Fundus 2.13)
+let fundusCards = null;
+function loadFundus() {
+  return new Promise(res => {
+    if (!bridge || !bridge.fundusIndex) { res(window.MB_FAKE_FUNDUS || []); return; }
+    const t = setTimeout(() => res([]), 8000);
+    window.mbFundus = json => {
+      clearTimeout(t);
+      try { const j = JSON.parse(json || '{}'); res((j.cards || []).map(c => ({ id: c.id, t: c.t, b: c.b, v: unpackVec(c.v) }))); } catch (e) { res([]); }
+    };
+    bridge.fundusIndex();
+  });
+}
+// ---- Lauf nach dem Oeffnen der Ausgabe
+const deepRun = {}, deepState = { msg: '' };
+function deepMsg(m) { deepState.msg = m; const el = $('deep-msg'); if (el) el.textContent = m; else rerenderToday(); }
+function rerenderToday() { if ($('s-today').classList.contains('active') && !viewEd) { const y = window.scrollY; renderToday(); window.scrollTo(0, y); } }
+async function deepen(ed) {
+  if (!ed || ed.by === 'claude' || viewEd || db.settings.memory === false || deepRun[ed.at] || (ed.deep && ed.deep.done)) return;
+  deepRun[ed.at] = 1;
+  if (await embInit() !== 'bereit') return;
+  try {
+    deepMsg('🧠 Gedächtnis liest mit …');
+    await memLoad();
+    const today = ed.date;
+    if ([...MEMDB.map.values()].filter(m => m.seen && m.seen < today).length < 20) await memSeed(today);
+    deepMsg('🧠 Gedächtnis liest mit …');
+    const poolIds = ed.ids.concat((ed.more || []).filter(id => ed.ids.indexOf(id) < 0).slice(0, 30));
+    const pool = poolIds.map(id => itemById(id, ed)).filter(Boolean);
+    await ensureVecs(pool, (d, n) => deepMsg('🧠 Gedächtnis liest mit … ' + d + '/' + n));
+    const mem = [...MEMDB.map.values()].filter(m => m.seen && m.seen < today);
+    const P = pool.map(it => ({ id: it.id, it, v: vecOf(it.id), src: it.src, inEd: ed.ids.indexOf(it.id) >= 0, s: ((ed.meta || {})[it.id] || {}).s || 0 }));
+    const ref = sampleOf(mem.map(m => m.v).concat(P.map(x => x.v)), 150);
+    P.forEach(x => { x.b = baseOf(x.v, ref); }); mem.forEach(m => { m.b = baseOf(m.v, ref); });
+    const deep = ed.deep = { at: Date.now(), known: {}, nothing: {}, neu: {}, also: {}, view: {}, fundus: {}, fit: {}, merged: 0, swapped: 0 };
+    // 1) dieselbe Geschichte mehrfach: zusammenfuehren
+    const drop = new Set();
+    sameStories(P, MEM_SAME).forEach(g => {
+      if (!g.rep.inEd) return;
+      deep.also[g.rep.id] = g.others.map(o => o.id);
+      g.others.forEach(o => { drop.add(o.id); if (o.inEd) deep.merged++; });
+    });
+    // 2) feines Interesse aus Gemochtem und Abgelehntem
+    const likes = mem.filter(m => db.react[m.id] === 1 || (db.sig[m.id] && db.sig[m.id].k >= 0.6)), dislikes = mem.filter(m => db.react[m.id] === -1);
+    P.forEach(x => { x.fit = interestOf(x, likes, dislikes); });
+    // 3) freie Plaetze mit dem fuellen, was am besten zu dir passt
+    const freed = P.filter(x => x.inEd && drop.has(x.id)).length;
+    ed.ids = ed.ids.filter(id => !drop.has(id));
+    ed.more = (ed.more || []).filter(id => !drop.has(id));
+    const cand = P.filter(x => !x.inEd && !drop.has(x.id) && !deep.also[x.id] && !knownMatch(x, mem, MEM_SAME)).sort((a, b) => b.fit - a.fit || b.s - a.s).slice(0, freed);
+    cand.forEach(x => { ed.ids.push(x.id); ed.more = ed.more.filter(id => id !== x.id); x.inEd = true; deep.swapped++; if (x.fit >= 0.03) deep.fit[x.id] = 1; });
+    // 4) bekannte Geschichten
+    P.filter(x => x.inEd).forEach(x => {
+      const k = knownMatch(x, mem, MEM_SAME); if (!k) return;
+      deep.known[x.id] = { t: k.m.t, s: k.m.s, seen: k.m.seen, src: k.m.src, k: Math.round(k.k * 1000) / 1000 };
+      if (k.k >= MEM_NEAR && !Nano.ready()) deep.nothing[x.id] = 1;
+    });
+    // 5) Fundus: passt zu deiner Notiz
+    fundusCards = await loadFundus();
+    if (fundusCards.length >= 5) {
+      const cref = sampleOf(fundusCards.map(c => c.v), 120);
+      P.filter(x => x.inEd).forEach(x => { x.bf = baseOf(x.v, cref); const f = fundusBest(x, fundusCards, MEM_FU); if (f) deep.fundus[x.id] = { cid: f.c.id, t: f.c.t, k: Math.round(f.k * 1000) / 1000 }; });
+    }
+    // 6) Gedaechtnis fortschreiben: was heute in der Ausgabe steht
+    await memPut(P.filter(x => x.inEd).map(x => memRec(x.it, today)));
+    deep.done = 1; saveAll(); deepMsg('');
+    // 7) Gemini Nano: was ist neu, worin unterscheiden sich die Quellen
+    if (!Nano.ready()) return;
+    for (const id of Object.keys(deep.known)) {
+      const it = itemById(id, ed); if (!it) continue;
+      const k = deep.known[id];
+      try { const r = parseNovelty(await Nano.prompt(noveltyPrompt(it, [{ t: k.t, s: k.s }]))); if (r.nothing) deep.nothing[id] = 1; else deep.neu[id] = r.neu; }
+      catch (e) { if (k.k >= MEM_NEAR) deep.nothing[id] = 1; }
+      saveAll(); rerenderToday();
+    }
+    for (const id of Object.keys(deep.also)) {
+      const list = [itemById(id, ed)].concat(deep.also[id].map(o => itemById(o, ed))).filter(Boolean);
+      if (list.length < 2 || new Set(list.map(it => it.src)).size < 2) continue;
+      try { const out = String(await Nano.prompt(viewPrompt(list.slice(0, 4)))).trim(); if (out) deep.view[id] = out.replace(/^\s*[-*•]\s*/gm, '').replace(/\n+/g, ' ').slice(0, 260); } catch (e) { }
+      saveAll(); rerenderToday();
+    }
+  } catch (e) {
+    deepMsg('');
+    console.warn('Gedächtnis', e);
+  }
+}
+function deepHtml(ed) {
+  if (viewEd || ed.by === 'claude' || db.settings.memory === false) return '';
+  if (deepState.msg) return '<div class="deep" id="deep-msg">' + esc(deepState.msg) + '</div>';
+  const dp = ed.deep; if (!dp || !dp.done) return '';
+  const nNo = Object.keys(dp.nothing).length, nFu = Object.keys(dp.fundus).length, nNeu = Object.keys(dp.neu).length;
+  const parts = [];
+  if (nNo) parts.push(nNo + ' ohne Neues eingeklappt');
+  if (nNeu) parts.push(nNeu + '× nur das Neue');
+  if (dp.merged) parts.push(dp.merged + ' Doppelte zusammengeführt');
+  if (nFu) parts.push(nFu + ' passen zu deinem Fundus');
+  return parts.length ? '<div class="deep">🧠 ' + esc(parts.join(' · ')) + '</div>' : '';
+}
 function itemById(id, ed) { return (ed && ed.claude || []).find(i => i.id === id) || db.items.find(i => i.id === id); }
 function srcName(it) { return it.srcName || (db.sources.find(s => s.id === it.src) || { name: it.src }).name; }
 function articleHtml(it, ed, lead, secLead) {
   const m = (ed.meta || {})[it.id] || {}, r = db.react[it.id];
   const also = (m.also || []).map(id => (db.sources.find(s => s.id === id) || { name: id }).name).filter((v, i, a) => a.indexOf(v) === i && v !== srcName(it));
   const tp = topicById(it.topic) || {};
+  const dp = (!viewEd && ed.deep) || {}, kn = (dp.known || {})[it.id], neu = (dp.neu || {})[it.id], view = (dp.view || {})[it.id], fu = (dp.fundus || {})[it.id];
+  const deepAlso = ((dp.also || {})[it.id] || []).map(id => itemById(id, ed)).filter(Boolean).map(srcName);
+  deepAlso.forEach(n => { if (also.indexOf(n) < 0 && n !== srcName(it)) also.push(n); });
+  const wdOf = d => d ? WD[new Date(d + 'T12:00:00').getDay()].slice(0, 2) : '';
   return '<article class="art' + (lead ? ' lead' : '') + (r === -1 ? ' down' : '') + '" data-id="' + it.id + '" id="a-' + it.id + '">' +
     (secLead && it.img ? '<figure><img src="' + esc(it.img) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()"></figure>' : '') +
-    '<h3>' + (ed.prevAt && it.f > ed.prevAt ? '<span class="tag new">Neu</span>' : '') + (tp.surprise ? '<span class="tag">Überraschung</span>' : '') + (m.fol ? '<span class="tag fol">Verfolgt</span>' : m.prev ? '<span class="tag cont">Fortsetzung</span>' : '') + (it.claude ? '<span class="tag claude">Claude</span>' : '') +
+    '<h3>' + (ed.prevAt && it.f > ed.prevAt ? '<span class="tag new">Neu</span>' : '') + (tp.surprise ? '<span class="tag">Überraschung</span>' : '') + (m.fol ? '<span class="tag fol">Verfolgt</span>' : (m.prev || kn) ? '<span class="tag cont">Fortsetzung</span>' : '') + ((dp.fit || {})[it.id] ? '<span class="tag fit">passt zu dir</span>' : '') + (it.claude ? '<span class="tag claude">Claude</span>' : '') +
     (it.l ? '<a href="' + esc(it.l) + '" target="_blank" rel="noopener">' + esc(it.t) + '</a>' : esc(it.t)) + '</h3>' +
-    (it.s && it.s !== it.t ? '<p>' + esc(it.s) + '</p>' : '') +
-    (m.prev ? '<div class="prev">vorher: ' + esc(m.prev) + '</div>' : '') +
+    (it.s && it.s !== it.t && !neu ? '<p>' + esc(it.s) + '</p>' : '') +   // seit 2.5: bei Bekanntem nur das Neue
+    (neu ? '<div class="neu"><b>🆕 Neu seit ' + esc(wdOf(kn && kn.seen)) + ':</b> ' + esc(neu) + '</div>' : '') +
+    (kn ? '<div class="prev">vorher (' + esc(wdOf(kn.seen)) + '): ' + esc(kn.t) + '</div>' : m.prev ? '<div class="prev">vorher: ' + esc(m.prev) + '</div>' : '') +
+    (view ? '<div class="view"><b>👁 Blickwinkel:</b> ' + esc(view) + '</div>' : '') +
+    (fu ? '<a href="#" class="fulink" data-fucard="' + esc(fu.cid) + '">🔖 passt zu deiner Notiz „' + esc(fu.t) + '“</a>' : '') +
     (it.sum ? '<div class="sum"><b>Kurzfassung (Gemini Nano)</b>' + esc(it.sum) + '</div>' : '') +
     '<div class="meta">' + esc(srcName(it)) + ' · ' + ago(it.d || it.f) + (it.pod ? ' · 🎧 Podcast' : '') + (also.length ? ' · auch bei ' + esc(also.slice(0, 3).join(', ')) : '') + '</div>' +
     (m.why && m.why.length ? '<div class="why">weil: ' + esc(m.why.join(' · ')) + '</div>' : '') +
@@ -1044,7 +1314,7 @@ function renderToday() {
   const order = db.topics.map(t => t.id);
   items.sort((a, b) => (order.indexOf(a.topic) + 99) % 99 - (order.indexOf(b.topic) + 99) % 99);
   const secName = it => { const tp = topicById(it.topic) || { name: it.topic }; return tp.surprise ? 'Zum Schluss' : tp.name; };
-  if (!viewEd) { h += numbersHtml(db.nums); askOura(); }
+  if (!viewEd) { h += numbersHtml(db.nums); askOura(); h += deepHtml(ed); }
   if (!viewEd && ed.by !== 'claude') {
     if (ed.brief) h += '<div class="brief"><h4>Heute wichtig <small>Gemini Nano, auf dem Gerät</small></h4><p>' + esc(ed.brief) + '</p></div>';
     else if (items.length >= 4 && Nano.ready() && !briefFailed[ed.at]) { h += '<div class="brief wait"><h4>Heute wichtig</h4><p>✨ Gemini Nano liest die Ausgabe …</p></div>'; makeBrief(ed, items); }
@@ -1067,7 +1337,8 @@ function renderToday() {
   items.forEach(it => {
     const first = it.topic !== lastTopic;
     if (first) { h += '<h2 class="ressort" id="s-' + it.topic + '">' + esc(secName(it)) + '</h2>'; lastTopic = it.topic; }
-    h += articleHtml(it, ed, n++ === 0, first);
+    const ah = articleHtml(it, ed, n++ === 0, first);
+    h += (!viewEd && ed.deep && ed.deep.nothing && ed.deep.nothing[it.id]) ? '<details class="slim"><summary>↺ <b>Nichts Neues:</b> ' + esc(it.t) + '</summary>' + ah + '</details>' : ah;
   });
   const left = (ed.more || []).filter(id => ed.ids.indexOf(id) < 0).length;
   if (viewEd || ed.by === 'claude') h += '<div class="end"><b>Das war\'s.</b><div class="muted small" style="margin-top:4px">' + items.length + ' Meldungen</div></div>';
@@ -1088,6 +1359,8 @@ function renderToday() {
   document.querySelectorAll('#paper [data-q]').forEach(d => d.onclick = () => { whyOpen.n = whyOpen.n === d.dataset.q ? null : d.dataset.q; const y = window.scrollY; renderToday(); window.scrollTo(0, y); });
   document.querySelectorAll('#paper [data-week]').forEach(a => a.onclick = e => { e.preventDefault(); tab('archive'); });
   watchDone(ed);
+  document.querySelectorAll('#paper [data-fucard]').forEach(a => a.onclick = e => { e.preventDefault(); if (bridge && bridge.openFundus) bridge.openFundus(a.dataset.fucard); else toast('Fundus öffnet sich in der App'); });
+  if (!viewEd) setTimeout(() => deepen(ed), 400);
   document.querySelectorAll('#paper [data-jump]').forEach(b => b.onclick = e => { e.preventDefault(); const t = $(b.dataset.jump); if (t) window.scrollTo({ top: t.getBoundingClientRect().top + window.scrollY - 12, behavior: 'smooth' }); });
   document.querySelectorAll('#paper .art').forEach(el => {
     const it = itemById(el.dataset.id, ed); if (!it) return;
@@ -1194,10 +1467,11 @@ function toFundus(it) {
 // ---------------------------------------------------------------------
 const Nano = {
   seq: 0, wait: {}, last: '',
-  status() { try { return bridge && bridge.aiStatus ? bridge.aiStatus() : 'nur in der App'; } catch (e) { return 'nicht verfuegbar'; } },
+  status() { if (window.MB_FAKE_NANO) return 'bereit'; try { return bridge && bridge.aiStatus ? bridge.aiStatus() : 'nur in der App'; } catch (e) { return 'nicht verfuegbar'; } },
   ready() { return Nano.status() === 'bereit'; },
   prompt(text) {
     return new Promise((res, rej) => {
+      if (window.MB_FAKE_NANO) { setTimeout(() => res(window.MB_FAKE_NANO(text)), 300); return; }
       const id = ++Nano.seq; Nano.wait[id] = { res, rej };
       bridge.aiPrompt(id, text);
       setTimeout(() => { if (Nano.wait[id]) { delete Nano.wait[id]; rej(new Error('Zeitüberschreitung')); } }, 90000);
@@ -1380,6 +1654,7 @@ function renderTopics() {
     '<div class="row" style="margin-top:6px;padding-left:12px"><span class="grow small">Tagesform aus HealthLog (Oura) mit Kurzanalyse</span><input type="checkbox" id="st-form" style="width:auto"' + (s.form !== false ? ' checked' : '') + '></div>' +
     '<div class="row" style="margin-top:6px;padding-left:12px"><span class="grow small">Termine: Wirtschaftsdaten, Quartalszahlen</span><input type="checkbox" id="st-cal" style="width:auto"' + (s.cal !== false ? ' checked' : '') + '></div>' +
     '<div class="row" style="margin-top:6px;padding-left:12px"><span class="grow small">Kurse (MSCI World, DAX, Nasdaq, KOSPI, BTC, ETH)</span><input type="checkbox" id="st-q" style="width:auto"' + (s.quotes !== false ? ' checked' : '') + '></div>' +
+    '<div class="row" style="margin-top:12px"><span class="grow">Gedächtnis<div class="muted small">Klappt Bekanntes ein, zeigt nur das Neue, führt Doppeltes zusammen, verbindet mit Fundus. Läuft auf dem Gerät.</div></span><input type="checkbox" id="st-mem" style="width:auto"' + (s.memory !== false ? ' checked' : '') + '></div>' +
     '<div class="row" style="margin-top:12px"><span class="grow">Wochenend-Magazin<div class="muted small">Sa/So weniger Meldungen, mehr zum Lesen und Hören</div></span><input type="checkbox" id="st-mag" style="width:auto"' + (s.weekendMag !== false ? ' checked' : '') + '></div>' +
     '<div class="row" style="margin-top:12px"><span class="grow">Morgenausgabe mit Benachrichtigung<div class="muted small">holt die Feeds vorab, Zeitung ist beim Öffnen fertig</div></span><input type="checkbox" id="st-morn" style="width:auto"' + (s.morning ? ' checked' : '') + '></div>' +
     '<div class="row" style="margin-top:6px"><span class="grow">Uhrzeit</span><input type="time" id="st-mtime" style="width:120px" value="' + String(s.mHour).padStart(2, '0') + ':' + String(s.mMin).padStart(2, '0') + '"></div>' +
@@ -1391,6 +1666,7 @@ function renderTopics() {
   $('st-theme').onchange = e => { s.theme = e.target.value; saveAll(); applyTheme(); };
   $('st-sur').onchange = e => { s.surprises = +e.target.value; saveAll(); renderTopics(); };
   $('st-num').onchange = e => { s.numbers = e.target.checked; saveAll(); syncMorning(); if (s.numbers && !db.nums) fetchNumbers(false).then(() => renderToday()).catch(() => {}); };
+  $('st-mem').onchange = e => { s.memory = e.target.checked; saveAll(); };
   $('st-form').onchange = e => { s.form = e.target.checked; saveAll(); };
   $('st-cal').onchange = e => { s.cal = e.target.checked; saveAll(); };
   $('st-wx').onchange = e => { s.weather = e.target.checked; saveAll(); };
@@ -1757,6 +2033,21 @@ window.mbTests = function () {
   t('Tagesform: knapp', formFacts(Object.assign({}, fdays, { '2026-12-10': { readiness: 64, schlaf_h: 6.5, hrv: 41, ruhepuls: 54 } }), '2026-12-10').note,
     'Eher knapp erholt: HRV 18 % unter deinem Schnitt, Ruhepuls 4 Schläge höher als üblich, 60 min weniger Schlaf als üblich. Heute eher locker trainieren und früher ins Bett.');
   t('Tagesform: Nacht fehlt', formFacts(fdays, '2026-12-10').wait, 1);
+  // 2.5: Gedaechtnis (reine Teile mit gebauten Vektoren)
+  const uv = (...xs) => { const v = new Float32Array(8); xs.forEach(([i, w]) => { v[i] = w; }); let n = 0; v.forEach(x => { n += x * x; }); n = Math.sqrt(n); return v.map(x => x / n); };
+  t('Vektor packen und entpacken', Math.abs(cosv(unpackVec(packVec(uv([0, 1], [3, 0.5]))), uv([0, 1], [3, 0.5])) - 1) < 0.001, true);
+  const gA = { id: 'a', v: uv([0, 1]), b: 0, src: 's1', inEd: true, s: 5 }, gA2 = { id: 'a2', v: uv([0, 1], [1, 0.1]), b: 0, src: 's2', inEd: true, s: 3 },
+    gB = { id: 'b', v: uv([2, 1]), b: 0, src: 's1', inEd: true, s: 4 }, gA3 = { id: 'a3', v: uv([0, 1], [1, 0.12]), b: 0, src: 's3', inEd: false, s: 9 };
+  const ss = sameStories([gB, gA2, gA3, gA], 0.5);
+  t('Gleiche Geschichte: Vertreter aus der Ausgabe, Rest dazu', ss.length + ' ' + ss[0].rep.id + ' ' + ss[0].others.map(o => o.id).sort().join(','), '1 a a2,a3');
+  t('Bekannt: aehnlichster frueherer Eintrag', (knownMatch(gA, [{ id: 'm1', v: uv([0, 1], [4, 0.3]), b: 0, t: 'alt' }, { id: 'm2', v: uv([5, 1]), b: 0 }], 0.5) || {}).m.id, 'm1');
+  t('Bekannt: nicht sich selbst', knownMatch(gA, [{ id: 'a', v: gA.v, b: 0 }], 0.5), null);
+  t('Interesse: erst ab 4 Gemochten', interestOf(gA, [gA2, gA3], []), 0);
+  t('Interesse: naeher am Gemochten', interestOf(gA, [gA2, gA3, { v: uv([0, 1], [6, 0.2]), b: 0 }, { v: uv([0, 1], [7, 0.2]), b: 0 }], [{ v: uv([2, 1]), b: 0 }, { v: uv([5, 1]), b: 0 }]) > 0.5, true);
+  t('Fundus: passende Karte ueber der Schwelle', (fundusBest(Object.assign({ bf: 0 }, gA), [{ id: 'c1', t: 'Notiz', v: uv([0, 1], [2, 0.2]), b: 0 }, { id: 'c2', v: uv([6, 1]), b: 0 }], 0.5) || {}).c.id, 'c1');
+  t('Nano: NICHTS', parseNovelty(' NICHTS.').nothing, 1);
+  t('Nano: NEU', parseNovelty('NEU: Der Kongress lädt Huang vor.').neu, 'Der Kongress lädt Huang vor.');
+  t('Nano: ohne Vorsilbe', parseNovelty('Huang muss aussagen.').neu, 'Huang muss aussagen.');
   t('Baskets: Uhrzeit ist kein Ergebnis', basketsLine([{ topic: 'baskets', t: 'Anwurf 20:30 Uhr', d: nb }], nb), null);
   const fails = r.filter(x => x.indexOf('FAIL') === 0).length;
   console.log(r.join('\n') + '\n' + (r.length - fails) + '/' + r.length + ' OK');

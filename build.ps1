@@ -16,8 +16,8 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$VersionName = '2.4',
-    [int]$VersionCode = 8,
+    [string]$VersionName = '2.5',
+    [int]$VersionCode = 9,
     [switch]$Release,
     [switch]$Install
 )
@@ -40,6 +40,10 @@ function Replace-Once {
 }
 
 $ProjectRoot = $PSScriptRoot
+# Seit 2.5: Bedeutungsmodell muss da sein (gitignored, aus ..\second-brain\web kopieren)
+foreach ($need in 'web\models\Xenova\multilingual-e5-small\onnx\model_quantized.onnx', 'web\vendor\transformers.min.js', 'web\vendor\ort-wasm-simd-threaded.wasm') {
+    if (-not (Test-Path (Join-Path $PSScriptRoot $need))) { throw "$need fehlt - aus ..\second-brain\web kopieren (siehe CLAUDE.md)" }
+}
 $ApkBuilder  = "D:\claude code projects\apk-builder"
 $PackageId   = "com.daniel.morgenblatt"
 $AppName     = "Morgenblatt"
@@ -55,7 +59,8 @@ $javaDir = Join-Path $appDir ("app\src\main\java\" + $PackageId.Replace('.', '\'
 
 # --- Java-Quellen: Bruecke, Morgenausgabe (seit 2.0), Gemini Nano (seit 2.0),
 #     Health-OS-Tagesbericht (seit 2.2; Original in ..health-loggerandroid-src) ----
-foreach ($f in 'MbBridge', 'MbMorning', 'MbAi', 'HealthOsBridge') {
+# AssetHost + MbMigrate (seit 2.5): Seite unter https://appassets.androidplatform.net (Bedeutungsmodell)
+foreach ($f in 'MbBridge', 'MbMorning', 'MbAi', 'HealthOsBridge', 'AssetHost', 'MbMigrate') {
     $src = [System.IO.File]::ReadAllText((Join-Path $ProjectRoot "android-src\$f.java"))
     $src = Replace-Once $src 'package __PACKAGE__;' "package $PackageId;" "package-Platzhalter in $f"
     Write-TextNoBom -Path (Join-Path $javaDir "$f.java") -Content $src
@@ -84,7 +89,7 @@ $manifest = Replace-Once $manifest '</activity>' @'
 # Health-OS (seit 2.2): HealthLog sichtbar machen, damit der Briefkasten erreichbar ist
 $appIdx = $manifest.IndexOf('<application')
 if ($appIdx -lt 0) { throw "<application fehlt im Manifest" }
-$manifest = $manifest.Substring(0, $appIdx) + "<queries><package android:name=`"com.daniel.healthlog`" /></queries>`n    " + $manifest.Substring($appIdx)
+$manifest = $manifest.Substring(0, $appIdx) + "<queries><package android:name=`"com.daniel.healthlog`" /><package android:name=`"com.daniel.fundus`" /></queries>`n    " + $manifest.Substring($appIdx)
 Write-TextNoBom -Path $manifestPath -Content $manifest
 
 # --- Gradle: AndroidX + ML Kit (Gemini Nano), minSdk 26 (Muster: second-brain) --
@@ -97,6 +102,9 @@ $gradlePath = Join-Path $appDir 'app\build.gradle.kts'
 $gradle = [System.IO.File]::ReadAllText($gradlePath)
 $gradle = Replace-Once $gradle 'minSdk = 24' 'minSdk = 26' 'minSdk'
 $gradle = Replace-Once $gradle 'dependencies {' @'
+// Bedeutungsmodell und WebAssembly unkomprimiert (seit 2.5, wie second-brain)
+android.androidResources.noCompress += listOf("onnx", "wasm")
+
 dependencies {
     // Gemini Nano auf dem Geraet (ML Kit GenAI Prompt API, nutzt Android AICore) - Kurzfassungen
     implementation("com.google.mlkit:genai-prompt:1.0.0-beta5")
@@ -115,6 +123,26 @@ webView.setWebViewClient(new LocalWebViewClient());
         // Health-OS-Tagesbericht (seit 2.2): MORGENBLATT-Zeile still an HealthLog
         webView.addJavascriptInterface(new HealthOsBridge(this), "HealthOS");
 '@.TrimEnd() 'setWebViewClient'
+
+# Seit 2.5: Seite ueber https://appassets.androidplatform.net statt file:// (AssetHost.java);
+# erster Start einmal ueber www/migrate.html (MbMigrate.java), damit localStorage mitkommt.
+$java = Replace-Once $java 'webView.loadUrl(START_URL);' 'webView.loadUrl(MbMigrate.startUrl(this));' 'loadUrl'
+$java = Replace-Once $java 'settings.setSupportZoom(false);' @'
+settings.setSupportZoom(false);
+        // Vorschaubilder einzelner Feeds kommen noch ueber http (seit 2.5 ist die Seite https)
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
+'@.TrimEnd() 'setSupportZoom'
+$java = Replace-Once $java 'public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {' @'
+public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+            return AssetHost.serve(MainActivity.this, request);
+        }
+
+        @Override
+        public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+            if (AssetHost.isLocal(request.getUrl())) {
+                return false;
+            }
+'@.TrimEnd() 'shouldOverrideUrlLoading'
 
 Write-TextNoBom -Path $mainActivityPath -Content $java
 Write-Host "  [ok] Native Bruecke eingebaut" -ForegroundColor Green

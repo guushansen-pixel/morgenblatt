@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.5 (2026-12-11)
+
+- **Gedächtnis – nur was neu ist**: Bedeutungsmodell multilingual-e5-small auf dem Gerät (wie
+  Fundus). Nach dem Öffnen liest es ~20 s im Hintergrund mit: Geschichten, die du schon kennst,
+  klappen ein („Nichts Neues“) oder zeigen nur das Neue („🆕 Neu seit Do“, Gemini Nano);
+  dieselbe Geschichte aus mehreren Quellen wird eine Meldung (auch Deutsch/Englisch); frei
+  gewordene Plätze bekommt, was inhaltlich am besten zu deinem 👍 passt („passt zu dir“).
+  Erster Start lernt die Ausgaben der letzten 5 Tage. Abschaltbar.
+- **Wissen trifft Nachrichten**: „🔖 passt zu deiner Notiz …“ unter Meldungen, die zu einer
+  Fundus-Karte passen (ab Fundus 2.13), Tipp öffnet die Karte in Fundus.
+- **Blickwinkel**: Nano sagt in einem Satz, worin sich die Quellen einer Geschichte unterscheiden.
+- Technisch: Seite läuft jetzt unter https://appassets.androidplatform.net (AssetHost, wie
+  Fundus); einmaliger Umzug der Daten aus der alten file://-Adresse (MbMigrate, migrate.html).
+  APK ~140 MB (Modell).
+
 ## 2.4 (2026-12-10)
 
 - **KOSPI** in der Kursübersicht (Tech-Indikator: Samsung, SK Hynix, Chip-Zyklus).

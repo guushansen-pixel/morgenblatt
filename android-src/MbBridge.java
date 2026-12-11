@@ -227,6 +227,44 @@ public class MbBridge {
     @JavascriptInterface
     public String prefetchInfo() { return MbMorning.info(activity); }
 
+    // ---- Umzug auf die appassets-Adresse (seit 2.5, MbMigrate.java) ---------
+    @JavascriptInterface
+    public void migrateSave(String json) { MbMigrate.save(activity, json); }
+
+    @JavascriptInterface
+    public String migrateTake() { return MbMigrate.take(activity); }
+
+    @JavascriptInterface
+    public void migrateDone() { MbMigrate.clear(activity); }
+
+    // ---- Fundus (seit 2.5): Inhaltsliste lesen, Karte oeffnen -----------------
+    /** Titel + Vektoren der Fundus-Karten (FundusIndex, Signatur-geprueft); Antwort per window.mbFundus(json). */
+    @JavascriptInterface
+    public void fundusIndex() {
+        new Thread(() -> {
+            String json = "";
+            try (android.database.Cursor c = activity.getContentResolver().query(android.net.Uri.parse("content://com.daniel.fundus.index/cards"), null, null, null, null)) {
+                if (c != null && c.moveToFirst()) json = c.getString(0);
+            } catch (Exception e) { json = ""; }
+            js("window.mbFundus && window.mbFundus(" + JSONObject.quote(json) + ")");
+        }).start();
+    }
+
+    @JavascriptInterface
+    public void openFundus(final String cardId) {
+        activity.runOnUiThread(() -> {
+            try {
+                Intent i = new Intent("com.daniel.fundus.OPEN_CARD");
+                i.setClassName("com.daniel.fundus", "com.daniel.fundus.MainActivity");
+                i.putExtra("card_id", cardId);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                activity.startActivity(i);
+            } catch (Exception e) {
+                android.widget.Toast.makeText(activity, "Fundus nicht gefunden", android.widget.Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
     // ---- Tagesform aus HealthLog (seit 2.4) -----------------------------------
     /** Holt ueber HealthLogs Briefkasten (Signatur-geprueft) die Oura-Werte; Antwort per window.mbOura(json). */
     @JavascriptInterface
