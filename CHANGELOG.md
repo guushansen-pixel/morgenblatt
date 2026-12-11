@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.7.1 (2026-12-11)
+
+- **Frag deine Zeitung genauer** (nach dem ersten Test am Handy: zur Nvidia-Schmuggel-Frage kam auch „Bilanzen & Termine: Tesla, NVIDIA …“, und Nano erfand eine „Compliance-Richtlinie“). Bloße Wort-Treffer zählen nur noch, wenn es keinen echten Bedeutungs-Treffer gibt oder zwei Suchwörter passen oder die Bedeutung ab 0,05 liegt. Nano-Auftrag strenger: nur was in den Meldungen steht, nichts dazu erfinden, unpassende Meldungen weglassen, 1–3 Sätze. Selbsttest 120.
+
 ## 2.7 (2026-12-11)
 
 - **Frag deine Zeitung** (oben im Archiv): Frage tippen, die App sucht in den Meldungen der letzten 14 Tage aus dem Gedächtnis nach Bedeutung (Frage-Vektor minus Grundlinie, Schwelle 0,07, geeicht an echten Fragen) plus Suchwörtern in der Schlagzeile (zählen ab 0,02). Gemini Nano fasst die Treffer in 2–4 Sätzen zusammen (ohne Kauf-/Verkaufsempfehlung), darunter die Quellen mit Tag. Ohne Treffer ehrlich „nichts“. `askRank`, `askWords`, `askPrompt`, `askPaper`; 3 neue Selbsttests (119).
