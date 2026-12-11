@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.7.2 (2026-12-11)
+
+- **Frag deine Zeitung:** 2.7.1 griff am Handy nicht, weil die englische Verge-Meldung nach Bedeutung nur ~0,05 erreicht (unter 0,07) und damit wieder die Wort-Regel für beide „Nvidia“-Treffer galt. Jetzt zählen Wort-Treffer nur bis 0,03 unter dem besten Wort-Treffer; „Bilanzen & Termine: Tesla, NVIDIA …“ (~0) fällt weg. Die „Compliance-Richtlinie“ in Nanos Antwort stand tatsächlich im Verge-Anriss. Selbsttest 121.
+
 ## 2.7.1 (2026-12-11)
 
 - **Frag deine Zeitung genauer** (nach dem ersten Test am Handy: zur Nvidia-Schmuggel-Frage kam auch „Bilanzen & Termine: Tesla, NVIDIA …“, und Nano erfand eine „Compliance-Richtlinie“). Bloße Wort-Treffer zählen nur noch, wenn es keinen echten Bedeutungs-Treffer gibt oder zwei Suchwörter passen oder die Bedeutung ab 0,05 liegt. Nano-Auftrag strenger: nur was in den Meldungen steht, nichts dazu erfinden, unpassende Meldungen weglassen, 1–3 Sätze. Selbsttest 120.
