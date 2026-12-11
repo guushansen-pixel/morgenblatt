@@ -118,6 +118,9 @@ html[data-theme="dark"] .tag.cont { background: #1E2C48; color: #9DB8EE; } html[
 .story ol { padding-left: 18px; margin: 6px 0 8px; } .story li { margin: 3px 0; }
 .jn { padding: 10px 0; border-top: 1px solid var(--line); } .jn:first-child { border-top: none; padding-top: 0; }
 .glance.mag a span { color: var(--muted); }
+.ask input { font: inherit; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: inherit; min-width: 0; }
+.ask .ans { margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: var(--bg); }
+.ask ol { padding-left: 18px; margin: 8px 0 0; } .ask li { margin: 6px 0; }
 .wk li { margin: 4px 0; } .wk ul { padding-left: 18px; margin: 6px 0; }
 .wk .big { font-family: var(--serif); font-size: 22px; font-weight: 700; }
 .art .acts button.on-up { background: rgba(46,156,99,0.18); box-shadow: inset 0 0 0 1px var(--good); }
@@ -192,6 +195,12 @@ nav#tabs button.on { color: var(--acc); font-weight: 700; background: var(--chip
 </section>
 
 <section id="s-archive" class="screen">
+  <h2 class="sec">Frag deine Zeitung</h2>
+  <div class="card ask">
+    <div class="row"><input id="ask-q" class="grow" placeholder="z. B. Was war mit dem Nvidia-Schmuggel?" enterkeyhint="search"><button id="ask-go" class="primary small">Fragen</button></div>
+    <div class="muted small" style="margin-top:6px">Sucht in den Meldungen deiner Ausgaben der letzten 14 Tage – nach Bedeutung, auf dem Gerät.</div>
+    <div id="ask-out"></div>
+  </div>
   <h2 class="sec">Deine Woche</h2>
   <div class="card wk" id="week"></div>
   <h2 class="sec">Frühere Ausgaben</h2>
@@ -1899,6 +1908,56 @@ function renderWeek() {
   });
   document.querySelectorAll('#week [data-dosfu]').forEach(b => b.onclick = () => { const st = stories.find(x => x.id === b.dataset.dosfu); if (st) toFundus({ t: 'Geschichte der Woche: ' + st.t, sum: dossierText(st).replace(/^Geschichte der Woche: [^\n]*\n\n/, '') }); });
 }
+// ---------------------------------------------------------------------
+// Frag deine Zeitung (seit 2.7): Bedeutungssuche im Gedaechtnis + Woerter, Antwort von Gemini Nano
+// ---------------------------------------------------------------------
+/**
+ * Rangfolge (rein): mem [{id, t, s, seen, v}], qv = Frage-Vektor, words = Suchwoerter.
+ * Bedeutung = Aehnlichkeit minus Grundlinie der Frage (mittlere Naehe zu allen). Geeicht 2026-12-11:
+ * echte Treffer 0,09-0,13, Fremdes bis 0,05 -> Schwelle 0,07. Steht ein Suchwort im Text, zaehlt die
+ * Meldung auch darunter (e5-small kennt z. B. „Bitcoin“-Fragen schlecht). Rang: Bedeutung + 0,05 je Wort.
+ */
+function askRank(qv, mem, words, n) {
+  const L = mem.filter(m => m.v);
+  if (!L.length) return [];
+  const sims = L.map(m => cosv(qv, m.v)), base = sims.reduce((a, b) => a + b, 0) / sims.length;
+  const sc = L.map((m, i) => { const tx = fold(m.t), w = words.filter(x => tx.indexOf(fold(x)) >= 0).length; return { m, sem: sims[i] - base, k: sims[i] - base + 0.05 * w, w }; });   // Wort nur in der Schlagzeile, Teilwort zaehlt (Schmuggel in Chip-Schmuggel)
+  sc.sort((a, b) => b.k - a.k);
+  const best = Math.max.apply(null, sc.map(x => x.sem));
+  return sc.filter(x => (x.sem >= 0.07 && x.sem >= best - 0.05) || (x.w >= 1 && x.sem >= 0.02)).slice(0, n || 6);
+}
+/** Suchwoerter der Frage (rein): ab 4 Buchstaben, ohne Fragewoerter. */
+const ASK_STOP = new Set('warum wieso weshalb welche welcher welches neues neuer neuen gibts eigentlich nochmal letzte letzten letzter woche heute gestern steht stehen macht machen passiert aktuell aktuelle etwas darueber darüber zwischen wieder diese dieser dieses sagen gesagt wurde werden'.split(' '));
+function askWords(q) { return String(q || '').toLowerCase().split(/[^a-zäöüß0-9]+/).filter(w => w.length >= 5 && !ASK_STOP.has(w)); }
+function askPrompt(q, list) {
+  return 'Beantworte die Frage auf Deutsch in zwei bis vier Sätzen, nur mit dem, was in den Meldungen steht. Nenne, wenn hilfreich, den Tag. ' +
+    'Wenn die Meldungen die Frage nicht beantworten, sag das ehrlich in einem Satz. Keine Kauf- oder Verkaufsempfehlung, keine Überschrift.\n\nFrage: ' + q +
+    '\n\nMeldungen:\n' + list.map(x => '- ' + fmtDay(x.m.seen).replace(/ \d{4}$/, '') + ' (' + (x.m.src || '') + '): ' + x.m.t + (x.m.s && x.m.s !== x.m.t ? ' – ' + String(x.m.s).slice(0, 200) : '')).join('\n').slice(0, 3200);
+}
+let askBusy = false;
+async function askPaper() {
+  const q = $('ask-q').value.trim(), out = $('ask-out');
+  if (q.length < 3 || askBusy) return;
+  if (db.settings.memory === false) { out.innerHTML = '<div class="muted small" style="margin-top:10px">Dafür braucht es das Gedächtnis (Themen → Einstellungen).</div>'; return; }
+  askBusy = true; out.innerHTML = '<div class="muted small" style="margin-top:10px">🧠 suche …</div>';
+  try {
+    if (await embInit() !== 'bereit') throw new Error('Bedeutungsmodell fehlt');
+    await memLoad();
+    const [qv] = await embed(['query: ' + q]);
+    const hits = askRank(qv, [...MEMDB.map.values()], askWords(q), 6);
+    if (!hits.length) { out.innerHTML = '<div class="muted small" style="margin-top:10px">Dazu stand in den letzten 14 Tagen nichts in deinen Ausgaben.</div>'; return; }
+    hits.sort((a, b) => a.m.seen < b.m.seen ? -1 : a.m.seen > b.m.seen ? 1 : 0);
+    const list = '<ol class="small">' + hits.map(x => { const it = db.items.find(i => i.id === x.m.id) || {}; return '<li><span class="muted">' + esc(WD[new Date(x.m.seen + 'T12:00:00').getDay()].slice(0, 2)) + ' ' + esc(x.m.src || '') + ':</span> ' + (it.l ? '<a href="' + esc(it.l) + '" target="_blank" rel="noopener">' + esc(x.m.t) + '</a>' : esc(x.m.t)) + '</li>'; }).join('') + '</ol>';
+    out.innerHTML = (Nano.ready() ? '<div class="ans" id="ask-ans">✨ Gemini Nano liest …</div>' : '') + list;
+    if (Nano.ready()) {
+      try { const a = String(await Nano.prompt(askPrompt(q, hits))).trim(); if ($('ask-ans')) $('ask-ans').innerHTML = '<b>Antwort (Gemini Nano)</b><br>' + esc(a || 'Keine Antwort.'); }
+      catch (e) { if ($('ask-ans')) $('ask-ans').remove(); }
+    }
+  } catch (e) { out.innerHTML = '<div class="muted small" style="margin-top:10px">' + esc(String(e.message || e)) + '</div>'; }
+  finally { askBusy = false; }
+}
+$('ask-go').onclick = askPaper;
+$('ask-q').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); askPaper(); } };
 function renderArchive() {
   renderWeek();
   const eds = db.eds.slice().reverse();
@@ -2150,6 +2209,9 @@ window.mbTests = function () {
   t('Bekannt: nicht sich selbst', knownMatch(gA, [{ id: 'a', v: gA.v, b: 0 }], 0.5), null);
   t('Interesse: erst ab 4 Gemochten', interestOf(gA, [gA2, gA3], []), 0);
   t('Interesse: naeher am Gemochten', interestOf(gA, [gA2, gA3, { v: uv([0, 1], [6, 0.2]), b: 0 }, { v: uv([0, 1], [7, 0.2]), b: 0 }], [{ v: uv([2, 1]), b: 0 }, { v: uv([5, 1]), b: 0 }]) > 0.5, true);
+  t('Frag: passende Meldung vorn, Fremdes weg', (() => { const m = [{ id: 'a', t: 'Nvidia Schmuggel', seen: '2026-12-08', v: uv([0, 1], [1, 0.2]) }, { id: 'b', t: 'Wetter', seen: '2026-12-09', v: uv([5, 1]) }, { id: 'c', t: 'Bayern', seen: '2026-12-09', v: uv([6, 1]) }]; return askRank(uv([0, 1]), m, ['nvidia'], 6).map(x => x.m.id).join(); })(), 'a');
+  t('Frag: Suchwoerter ohne Fragewoerter', askWords('Was war nochmal mit dem Nvidia-Schmuggel?').join(), 'nvidia,schmuggel');
+  t('Frag: Auftrag ohne Empfehlung', /Keine Kauf/.test(askPrompt('x', [{ m: { seen: '2026-12-08', t: 'A', src: 'Q' } }])), true);
   t('Wochen-Geschichte: an zwei Tagen = eine Geschichte', (() => { const m = [{ id: 'a1', t: 'A', seen: '2026-12-08', v: uv([0, 1], [1, 0.1]) }, { id: 'a2', t: 'A2', seen: '2026-12-10', v: uv([0, 1], [1, 0.15]) }, { id: 'b', t: 'B', seen: '2026-12-08', v: uv([5, 1]) }, { id: 'c', t: 'C', seen: '2026-12-10', v: uv([6, 1]) }]; const r = memStories(m, '2026-12-05', 0.115); return r.length + ' ' + (r[0] && r[0].days) + ' ' + (r[0] && r[0].t); })(), '1 2 A2');
   t('Wochen-Geschichte: nur ein Tag zaehlt nicht', memStories([{ id: 'a1', t: 'A', seen: '2026-12-08', v: uv([0, 1], [1, 0.1]) }, { id: 'a2', t: 'A2', seen: '2026-12-08', v: uv([0, 1], [1, 0.15]) }, { id: 'b', t: 'B', seen: '2026-12-09', v: uv([5, 1]) }], '2026-12-05', 0.115).length, 0);
   t('Wochen-Geschichte: Zeitleiste', storyDays({ items: [{ d: Date.parse('2026-12-07T12:00:00') }, { d: Date.parse('2026-12-07T13:00:00') }, { d: Date.parse('2026-12-09T12:00:00') }] }), 'Mo → Mi');

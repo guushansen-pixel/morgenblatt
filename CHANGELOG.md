@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.7 (2026-12-11)
+
+- **Frag deine Zeitung** (oben im Archiv): Frage tippen, die App sucht in den Meldungen der letzten 14 Tage aus dem Gedächtnis nach Bedeutung (Frage-Vektor minus Grundlinie, Schwelle 0,07, geeicht an echten Fragen) plus Suchwörtern in der Schlagzeile (zählen ab 0,02). Gemini Nano fasst die Treffer in 2–4 Sätzen zusammen (ohne Kauf-/Verkaufsempfehlung), darunter die Quellen mit Tag. Ohne Treffer ehrlich „nichts“. `askRank`, `askWords`, `askPrompt`, `askPaper`; 3 neue Selbsttests (119).
+
 ## 2.6 (2026-12-11)
 
 - **Wochen-Geschichten aus dem Gedächtnis**: Geschichten, die an mehreren Tagen in deinen Ausgaben
