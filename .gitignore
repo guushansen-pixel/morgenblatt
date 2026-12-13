@@ -3,3 +3,4 @@ desktop.ini
 dist/*.apk
 web/models/
 web/vendor/
+node_modules/
