@@ -2,7 +2,7 @@
 
 ## 2.8 (2026-12-13)
 
-Fünf Ideen aus dem Vergleich mit anderen Nachrichten-Apps, alle auf dem Gerät:
+Sechs Ideen aus dem Vergleich mit anderen Nachrichten-Apps, alle auf dem Gerät:
 
 - **Vorlesen** (wie Googles Daily Listen, aber offline): „🔊 Vorlesen“ über den Meldungen liest Begrüßung, Wetter,
   „Heute wichtig“ und die Meldungen der Ausgabe (Titel + Kurzfassung bzw. Anriss) mit der Android-Sprachausgabe vor,
@@ -21,7 +21,12 @@ Fünf Ideen aus dem Vergleich mit anderen Nachrichten-Apps, alle auf dem Gerät:
 - **Erklär-Knöpfe** (wie Particle „5Ws“ und Kagi News „Hintergrund“): ⋯ an der Meldung → „✨ 5 W“ (Gemini Nano beantwortet
   wer, was, wann, wo, warum aus dem Artikeltext) und „✨ Was bisher geschah“ (frühere Meldungen derselben Sache aus dem
   Gedächtnis, Nano fasst sie zusammen, nichts dazu erfunden).
-- 16 neue Selbsttests (138). Build: `MbSpeak`, `MbWatch`, Empfänger `MbWatch`, Sichtbarkeit der Sprachausgabe (`TTS_SERVICE`).
+- **Webseiten ohne Feed als Quelle** (wie FreshRSS „Website scraping“): unter Themen → „+ Quelle“ geht jetzt auch eine
+  normale Webseite. Bietet sie selbst einen Feed an, nimmt die App den (z. B. vgem-bergtheim.de → /feed/). Sonst erkennt
+  sie die Meldungen als Links auf Artikel derselben Seite mit richtigem Titel (ohne Navigation, Impressum, PDFs) und zeigt
+  vorher eine Vorschau; an der Baskets-Newsseite wurden so 24 Meldungen erkannt. Was beim ersten Abruf schon da ist, zählt
+  als alt; neue Links kommen ab dem Tag, an dem sie auftauchen. Quelle trägt `page: true` (optional `sel` = CSS-Selektor).
+- 19 neue Selbsttests (141). Build: `MbSpeak`, `MbWatch`, Empfänger `MbWatch`, Sichtbarkeit der Sprachausgabe (`TTS_SERVICE`).
 
 ## 2.7.4 (2026-12-11)
 

@@ -443,6 +443,44 @@ function parseFeed(xml) {
       pod: !!n.getElementsByTagName('enclosure')[0] && /audio/.test((n.getElementsByTagName('enclosure')[0].getAttribute('type') || '')) };
   }).filter(x => x.t && /^https?:\/\//.test(x.l));
 }
+/** Feed, den eine Webseite selbst anbietet (<link rel="alternate" type="application/rss+xml">), sonst null. Rein bis auf DOMParser. */
+function discoverFeed(html, base) {
+  const doc = new DOMParser().parseFromString(String(html || ''), 'text/html');
+  const l = doc.querySelector('link[rel~="alternate"][type*="rss"], link[rel~="alternate"][type*="atom"]');
+  if (!l || !l.getAttribute('href')) return null;
+  try { const u = new URL(l.getAttribute('href'), base).href; return /^https:\/\//.test(u) ? u : null; } catch (e) { return null; }
+}
+/**
+ * Webseite ohne Feed als Quelle (seit 2.8, Vorbild FreshRSS "Website scraping"): Meldungen = Links auf
+ * Artikel derselben Seite mit einem richtigen Titel (Ueberschrift im Link oder Linktext, 20-200 Zeichen,
+ * mind. 3 Woerter). Navigation, Kopf, Fuss, Impressum & Co. fallen weg. sel = eigener CSS-Selektor (optional).
+ * -> wie parseFeed [{t, s, l, d}], hoechstens 40. Rein bis auf DOMParser.
+ */
+const PAGE_SKIP = /\/(impressum|datenschutz|kontakt|login|anmelden|suche|search|sitemap|barrierefreiheit|newsletter|tag|tags|kategorie|category|autor|author|page|seite)(\/|$|\?|\d)/i;
+function parsePage(html, base, sel) {
+  const doc = new DOMParser().parseFromString(String(html || ''), 'text/html');
+  doc.querySelectorAll('script,style,noscript,nav,header,footer,aside,form,[role="navigation"],[class*="cookie"],[class*="breadcrumb"],[class*="menu"]').forEach(e => e.remove());
+  let host = ''; try { host = new URL(base).hostname.replace(/^www\./, ''); } catch (e) { return []; }
+  let as = [];
+  if (sel) { try { doc.querySelectorAll(sel).forEach(e => { const a = e.matches('a[href]') ? e : e.querySelector('a[href]'); if (a) as.push(a); }); } catch (e) { as = []; } }
+  if (!as.length) as = [].slice.call((doc.querySelector('main') || doc.body || doc).querySelectorAll('a[href]'));
+  const out = [], seen = {}, clean = x => String(x || '').replace(/\s+/g, ' ').trim();
+  as.forEach(a => {
+    let u; try { u = new URL(a.getAttribute('href'), base); } catch (e) { return; }
+    u.hash = '';
+    if (u.protocol !== 'https:' || !(u.hostname === host || u.hostname.endsWith('.' + host)) || u.href.replace(/\/$/, '') === String(base).replace(/#.*/, '').replace(/\/$/, '')) return;
+    if (PAGE_SKIP.test(u.pathname) || /\.(pdf|jpe?g|png|gif|zip|docx?|xlsx?)$/i.test(u.pathname) || u.pathname.length < 2) return;
+    const h = a.querySelector('h1,h2,h3,h4,h5');
+    const t = clean(h ? h.textContent : a.textContent) || clean(a.getAttribute('title'));
+    if (t.length < 20 || t.length > 200 || t.split(' ').length < 3 || seen[u.href]) return;
+    seen[u.href] = 1;
+    const box = a.closest('article,li,[class*="teaser"],[class*="news"],[class*="item"]');
+    const p = box && [].slice.call(box.querySelectorAll('p')).map(x => clean(x.textContent)).find(x => x.length > 40 && x !== t);
+    const tm = box && box.querySelector('time[datetime]'), d = tm ? Date.parse(tm.getAttribute('datetime')) : NaN;
+    out.push({ t, s: p ? twoSentences(p) : '', l: u.href, d: isNaN(d) ? 0 : d, pay: false });
+  });
+  return out.slice(0, 40);
+}
 
 // ---------------------------------------------------------------------
 // Doppelte Meldungen (rein): gleiche Geschichte aus mehreren Quellen
@@ -708,7 +746,9 @@ async function fetchAll(onProgress, usePre) {
       const src = queue.shift();
       try {
         const xml = await getText(src.url, usePre);
-        const list = parseFeed(xml);
+        const list = src.page ? parsePage(xml, src.url, src.sel) : parseFeed(xml);
+        const first = src.page && !(db.health[src.id] || {}).since;   // 2.8: Webseite ohne Feed – beim ersten Mal ist alles "alt"
+        if (src.page && !list.length) throw new Error('keine Meldungen auf der Seite');
         if (!list) throw new Error('kein Feed');
         let n = 0;
         list.slice(0, 60).forEach(x => {
@@ -718,7 +758,7 @@ async function fetchAll(onProgress, usePre) {
           const id = hashId(x.l);
           if (known.has(id)) return;
           known.add(id); added++; n++;
-          db.items.push({ id, t: x.t, s: x.s, l: x.l, src: src.id, topic: src.topic, d: x.d || now, f: now, pod: x.pod || undefined, img: x.img || undefined });
+          db.items.push({ id, t: x.t, s: x.s, l: x.l, src: src.id, topic: src.topic, d: x.d || (first ? now - 40 * H : now), f: now, pod: x.pod || undefined, img: x.img || undefined });
         });
         const ph = db.health[src.id] || {};
         db.health[src.id] = { ok: true, at: now, n: list.length, since: ph.since || now, lastNew: n ? now : (ph.lastNew || ph.since || now) };
@@ -1322,7 +1362,7 @@ function newsJson() {
   return JSON.stringify({ at: Date.now(), model: 'multilingual-e5-small', items });
 }
 function publishNews() { if (!bridge || !bridge.publishNews) return; try { bridge.publishNews(newsJson()); } catch (e) { } }
-window.mbDebug = { newsJson: () => newsJson(), db: () => db, edition: m => { const e = makeEdition(m || 'fresh'); renderToday(); return e; }, explain: (id, k) => explain(db.items.find(i => i.id === id), k), tab: n => tab(n) };   // Browser-Test (2.8: Ausgabe, Erklaeren, Tabs)
+window.mbDebug = { newsJson: () => newsJson(), db: () => db, edition: m => { const e = makeEdition(m || 'fresh'); renderToday(); return e; }, explain: (id, k) => explain(db.items.find(i => i.id === id), k), tab: n => tab(n), page: (h, u) => ({ feed: discoverFeed(h, u), items: parsePage(h, u).map(x => x.t + ' -> ' + x.l) }) };   // Browser-Test (2.8: Ausgabe, Erklaeren, Tabs)
 // ---- Fundus-Inhaltsliste (Fundus 2.13)
 let fundusCards = null;
 function loadFundus() {
@@ -1971,7 +2011,7 @@ function renderTopics() {
       (t.boost && t.boost.length ? '<div class="muted small">Stichworte: ' + esc(t.boost.join(', ')) + '</div>' : '') +
       '<details><summary class="muted small">' + srcs.length + ' Quellen</summary>' + srcs.map(s => {
         const hl = db.health[s.id];
-        return '<label class="src"><input type="checkbox" data-src="' + s.id + '"' + (s.on ? ' checked' : '') + '><span class="grow">' + esc(s.name) + (s.need ? ' <span class="muted small">(gefiltert)</span>' : '') +
+        return '<label class="src"><input type="checkbox" data-src="' + s.id + '"' + (s.on ? ' checked' : '') + '><span class="grow">' + esc(s.name) + (s.need ? ' <span class="muted small">(gefiltert)</span>' : '') + (s.page ? ' <span class="muted small">(Webseite)</span>' : '') +
           (hl && !hl.ok ? '<div class="err">nicht erreichbar: ' + esc(hl.err) + '</div>' : '') + '</span></label>';
       }).join('') + '<div class="row" style="margin-top:6px"><button class="small ghost" data-addsrc="1">+ Quelle (Feed-Adresse)</button>' +
       '<button class="small ghost" data-edit="1">Bearbeiten</button>' + (i > 0 ? '<button class="small ghost" data-up="1">↑</button>' : '') + '</div></details></div>';
@@ -2068,18 +2108,35 @@ function topicDialog(t) {
   $('td-x').onclick = closeModal;
 }
 function addSourceDialog(t) {
-  openModal('<h3>Quelle für „' + esc(t.name) + '“</h3><label class="small muted">Feed-Adresse (RSS oder Atom, https://…)</label><input id="sd-url" placeholder="https://www.beispiel.de/feed/">' +
+  openModal('<h3>Quelle für „' + esc(t.name) + '“</h3><label class="small muted">Feed- oder Webseiten-Adresse (https://…)</label><input id="sd-url" placeholder="https://www.beispiel.de/feed/ oder …/aktuelles">' +
     '<label class="small muted" style="display:block;margin-top:10px">Name</label><input id="sd-name">' +
     '<label class="small muted" style="display:block;margin-top:10px">Nur Meldungen mit diesen Wörtern (optional, Komma)</label><input id="sd-need">' +
     '<div class="muted small" id="sd-msg" style="margin-top:6px"></div><button class="block primary" id="sd-save">Prüfen und hinzufügen</button><button class="block ghost" id="sd-x">Abbrechen</button>');
+  let pageOk = null;   // 2.8: Webseite ohne Feed – erst Vorschau, dann zweiter Tipp
+  $('sd-url').oninput = () => { pageOk = null; $('sd-save').textContent = 'Prüfen und hinzufügen'; };
+  const add = (url, n, extra) => {
+    const need = $('sd-need').value.split(',').map(x => x.trim()).filter(Boolean);
+    db.sources.push(Object.assign({ id: 's' + Date.now().toString(36), name: $('sd-name').value.trim() || new URL(url).hostname.replace(/^www\./, ''), url, topic: t.id, need: need.length ? need : null, on: true }, extra || {}));
+    saveAll(); syncMorning(); syncWatch(); closeModal(); renderTopics(); toast(n + ' Meldungen gefunden – ab der nächsten Ausgabe dabei');
+  };
   $('sd-save').onclick = async () => {
-    const url = $('sd-url').value.trim(); if (!/^https:\/\//.test(url)) { $('sd-msg').textContent = 'Bitte eine https-Adresse.'; return; }
+    let url = $('sd-url').value.trim(); if (!/^https:\/\//.test(url)) { $('sd-msg').textContent = 'Bitte eine https-Adresse.'; return; }
+    if (pageOk && pageOk.url === url) { add(url, pageOk.n, { page: true }); return; }
     $('sd-msg').textContent = 'Prüfe …';
     try {
-      const list = parseFeed(await getText(url)); if (!list || !list.length) throw new Error('kein lesbarer Feed');
-      const need = $('sd-need').value.split(',').map(x => x.trim()).filter(Boolean);
-      db.sources.push({ id: 's' + Date.now().toString(36), name: $('sd-name').value.trim() || new URL(url).hostname.replace(/^www\./, ''), url, topic: t.id, need: need.length ? need : null, on: true });
-      saveAll(); closeModal(); renderTopics(); toast(list.length + ' Meldungen gefunden – ab der nächsten Ausgabe dabei');
+      const txt = await getText(url);
+      let list = parseFeed(txt);
+      if (!list || !list.length) {   // keine Feed-Adresse: bietet die Seite selbst einen Feed an?
+        const f = discoverFeed(txt, url);
+        if (f) { try { const l2 = parseFeed(await getText(f)); if (l2 && l2.length) { $('sd-url').value = f; add(f, l2.length); return; } } catch (e) { } }
+        const pl = parsePage(txt, url);
+        if (pl.length < 3) throw new Error('weder Feed noch erkennbare Meldungen auf der Seite');
+        pageOk = { url, n: pl.length };
+        $('sd-msg').innerHTML = '<b>Kein Feed, aber ' + pl.length + ' Meldungen auf der Seite erkannt</b>, z. B.:<ul style="margin:4px 0 0 0;padding-left:18px">' + pl.slice(0, 4).map(x => '<li>' + esc(x.t) + '</li>').join('') + '</ul>Passt das? Neue Links kommen dann als Meldungen (ohne Datum: ab dem Tag, an dem sie auftauchen).';
+        $('sd-save').textContent = 'Als Webseite hinzufügen';
+        return;
+      }
+      add(url, list.length);
     } catch (e) { $('sd-msg').textContent = 'Geht nicht: ' + e.message; }
   };
   $('sd-x').onclick = closeModal;
@@ -2532,6 +2589,14 @@ window.mbTests = function () {
   t('Vorlesen: Text fuers Ohr', speakClean('🌧 Heute 3 bis 7° · Regen https://x.de/a +++ Eil'), 'Heute 3 bis 7 Grad, Regen Eil');
   t('Vorlesen: Reihenfolge und Rubriken', speechParts({ date: '2026-12-13', brief: 'Viel los.' }, [{ id: 'a', t: 'Nvidia steigt', s: 'Plus 3 %.', topic: 'boerse' }, { id: 'b', t: 'Bitcoin fällt:', s: '', topic: 'boerse' }, { id: 'c', t: 'Alt', topic: 'ki' }], { topics: SEED_TOPICS, weather: [{ txt: 'Heute 2 bis 5°' }], skip: { c: 1 } }).map(p => p.x).join(' | '),
     'Morgenblatt für Sonntag, 13. Dezember. | Heute 2 bis 5 Grad. | Heute wichtig. Viel los. | Börse & ETF. Nvidia steigt. Plus 3 %. | Bitcoin fällt. | Das war dein Morgenblatt. Einen guten Tag!');
+  const pg = '<html><head><link rel="alternate" type="application/rss+xml" href="/feed.xml"></head><body><header><a href="/ueber-uns">Über uns und unsere Gemeinde Bergtheim</a></header><nav><a href="/rathaus/buergerservice">Bürgerservice im Rathaus Bergtheim online</a></nav>' +
+    '<main><article><a href="/aktuelles/2026/neue-kita-eroeffnet"><h3>Neue Kita in Bergtheim eröffnet</h3></a><time datetime="2026-12-10T09:00:00+01:00"></time><p>Am Montag hat die neue Kindertagesstätte ihre Türen geöffnet, mit Platz für 60 Kinder.</p></article>' +
+    '<li><a href="https://www.gemeinde.de/aktuelles/gemeinderat-dezember">Gemeinderat beschließt Haushalt für 2027</a></li><li><a href="/aktuelles/gemeinderat-dezember#k">Gemeinderat beschließt Haushalt für 2027</a></li>' +
+    '<a href="/impressum">Impressum der Gemeinde Bergtheim hier</a><a href="https://anders.de/x/artikel">Fremde Seite mit einem langen Titel</a><a href="/aktuelles/kurz">Kurz</a><a href="/files/plan-2027-haushalt.pdf">Haushaltsplan 2027 als PDF zum Download</a></main></body></html>';
+  t('Webseite: Feed selbst angeboten', discoverFeed(pg, 'https://www.gemeinde.de/aktuelles'), 'https://www.gemeinde.de/feed.xml');
+  t('Webseite: Meldungen erkannt (ohne Navigation, Impressum, fremde Seiten, PDF, Doppelte)', parsePage(pg, 'https://www.gemeinde.de/aktuelles').map(x => x.t + (x.d ? ' @' + x.d : '') + (x.s ? ' +s' : '')).join(' | '),
+    'Neue Kita in Bergtheim eröffnet @' + Date.parse('2026-12-10T09:00:00+01:00') + ' +s | Gemeinderat beschließt Haushalt für 2027');
+  t('Webseite: eigener Selektor', parsePage(pg, 'https://www.gemeinde.de/aktuelles', 'li').length, 1);
   const fails = r.filter(x => x.indexOf('FAIL') === 0).length;
   console.log(r.join('\n') + '\n' + (r.length - fails) + '/' + r.length + ' OK');
   return r;

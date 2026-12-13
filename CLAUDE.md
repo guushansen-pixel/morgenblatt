@@ -109,7 +109,8 @@ Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
   (Browser: `window.MB_FAKE_WATCH`); Was dir entgeht `blindspots`/`pushWhy` (rein), `blindNow`, `morgenblatt.blind.v1`;
   Erklaeren `w5Prompt`/`parseW5`, `bgItems`/`bgPrompt` (rein), `explain(it, 'w5'|'bg')` -> `it.w5`/`it.bg`;
   Vorlesen `speechParts`/`speakClean` (rein), `Speak`, `MbSpeak.java` (Rueckrufe `mbSpeak`/`mbSpeakStatus`, Browser:
-  Web Speech API). `window.mbDebug.edition()/explain()/tab()` fuer Browser-Tests. Vorlesen und Waechter nur am Geraet testbar.
+  Web Speech API). Webseiten ohne Feed: `discoverFeed`/`parsePage` (rein, `PAGE_SKIP`), Quelle `page: true` (+ `sel`),
+  erster Abruf datiert alles 40 h zurueck. `window.mbDebug.edition()/explain()/tab()/page(html, url)` fuer Browser-Tests. Vorlesen und Waechter nur am Geraet testbar.
 - Adresse (2.5): Seite unter `https://appassets.androidplatform.net/www/` (`AssetHost.java`),
   erster Start über `www/migrate.html` (`MbMigrate.java`) – localStorage hängt an der Adresse.
   Fundus: `MbAndroid.fundusIndex` -> `content://com.daniel.fundus.index/cards`, `openFundus`.
@@ -132,4 +133,4 @@ Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
 9. Gedächtnis (nur was neu ist), Fundus-Verbindung, Blickwinkel (2.5)
 10. Wochen-Geschichten aus dem Gedächtnis, Meldungsliste für Fundus (2.6)
 11. Frag deine Zeitung (2.7)
-12. Vorlesen, Stummwörter, Wächter tagsüber, Was dir entgeht, 5 W / Was bisher geschah (2.8)
+12. Vorlesen, Stummwörter, Wächter tagsüber, Was dir entgeht, 5 W / Was bisher geschah, Webseiten ohne Feed (2.8)

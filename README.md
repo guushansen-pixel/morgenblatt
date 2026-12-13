@@ -43,6 +43,7 @@ Cloud-KI.
 - **Stummwörter** (2.8): Meldungen mit diesen Wörtern kommen nicht mehr (Themen → Einstellungen oder ⋯ an der Meldung).
 - **Wächter tagsüber** (2.8): um 10, 13, 16 und 19 Uhr sucht Android Neues zu verfolgten Geschichten und Wächter-Wörtern, höchstens 2 Benachrichtigungen am Tag.
 - **Was dir entgeht** (2.8): sonntags und im Archiv Geschichten, die viele Quellen brachten, die dein Gelerntes aber gedrückt hat.
+- **Webseiten ohne Feed** (2.8): „+ Quelle“ nimmt auch normale Webseiten; angebotene Feeds werden gefunden, sonst Artikel-Links als Meldungen.
 - **5 W / Was bisher geschah** (2.8): ⋯ an der Meldung, Gemini Nano beantwortet wer/was/wann/wo/warum oder fasst frühere Meldungen aus dem Gedächtnis zusammen.
 
 ### Zahlen-Quellen (2.1, kostenlos, ohne Schlüssel)
