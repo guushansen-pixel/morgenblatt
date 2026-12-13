@@ -2178,7 +2178,11 @@ window.mbTests = function () {
   t('Wetter: heute mit Regenbeginn', parseWeather(omj, at7).txt, 'Heute in Bergtheim: −1 bis 3°, Schnee, 5 mm (100 %) · nass ab 15 Uhr');
   t('Wetter: abends fuer morgen, Boeen', parseWeather(omj, at19).txt, 'Morgen in Bergtheim: 3 bis 8°, bedeckt, Böen 55 km/h');
   t('Wetter: kaputt', parseWeather({}, at7), null);
-  const al = parseAlerts({ alerts: [{ event_de: 'GLÄTTE', severity: 'minor', onset: '2026-12-10T05:00:00+01:00', expires: '2026-12-10T10:00:00+01:00' }, { event_de: 'STURMBÖEN', severity: 'moderate', onset: '2026-12-12T05:00:00+01:00', expires: '2026-12-12T10:00:00+01:00' }] }, at7);
+  // Zeitstempel in Ortszeit des Testlaufs (Format wie DWD/ForexFactory), damit die Tests in jeder Zeitzone gleich laufen;
+  // in Europe/Berlin ergibt lz(2026, 11, 10, 10) genau '2026-12-10T10:00:00+01:00'
+  const lz = (y, mo, d, h, mi = 0) => { const x = new Date(y, mo, d, h, mi), o = -x.getTimezoneOffset(), p = n => String(Math.floor(Math.abs(n))).padStart(2, '0');
+    return y + '-' + p(mo + 1) + '-' + p(d) + 'T' + p(h) + ':' + p(mi) + ':00' + (o < 0 ? '-' : '+') + p(o / 60) + ':' + p(o % 60); };
+  const al = parseAlerts({ alerts: [{ event_de: 'GLÄTTE', severity: 'minor', onset: lz(2026, 11, 10, 5), expires: lz(2026, 11, 10, 10) }, { event_de: 'STURMBÖEN', severity: 'moderate', onset: lz(2026, 11, 12, 5), expires: lz(2026, 11, 12, 10) }] }, at7);
   t('Warnung: nur heute, lesbar', al.length + ' ' + al[0].txt, '1 DWD: Glätte bis Do 10:00');
   t('Magazin: Podcast und Wissen vor Ticker', magBonus({ pod: 1, src: 'huberman', t: 'Folge' }) > 1.5 && magBonus({ src: 'x', t: 'Liveblog: +++ Neues +++' }) < 0, true);
   const nj = Date.now(), jl = janitor([{ id: 'a', on: true }, { id: 'b', on: true }, { id: 'c', on: true }, { id: 'd', on: true, keepUntil: nj + D }, { id: 'e', on: false }],
@@ -2186,10 +2190,10 @@ window.mbTests = function () {
   t('Hausmeister: tot, eingeschlafen, ungeliebt; Behalten und Stumme ruhen', jl.map(j => j.id + j.kind).join(' '), 'adead bsleep cdislike');
   // 2.4: Termine, warum, Tagesform
   const ev = parseEvents([
-    { title: 'CPI m/m', country: 'USD', date: '2026-12-10T08:30:00-05:00', impact: 'High' }, { title: 'Core CPI m/m', country: 'USD', date: '2026-12-10T08:30:00-05:00', impact: 'High' },
-    { title: 'CPI y/y', country: 'USD', date: '2026-12-10T08:30:00-05:00', impact: 'High' }, { title: 'Federal Funds Rate', country: 'USD', date: '2026-12-10T14:00:00-05:00', impact: 'High' },
-    { title: 'German ZEW', country: 'EUR', date: '2026-12-10T05:00:00-05:00', impact: 'Medium' }, { title: 'GDP q/q', country: 'GBP', date: '2026-12-10T02:00:00-05:00', impact: 'High' },
-    { title: 'Retail Sales m/m', country: 'USD', date: '2026-12-11T08:30:00-05:00', impact: 'High' }], new Date(2026, 11, 10, 7).getTime());
+    { title: 'CPI m/m', country: 'USD', date: lz(2026, 11, 10, 14, 30), impact: 'High' }, { title: 'Core CPI m/m', country: 'USD', date: lz(2026, 11, 10, 14, 30), impact: 'High' },
+    { title: 'CPI y/y', country: 'USD', date: lz(2026, 11, 10, 14, 30), impact: 'High' }, { title: 'Federal Funds Rate', country: 'USD', date: lz(2026, 11, 10, 20), impact: 'High' },
+    { title: 'German ZEW', country: 'EUR', date: lz(2026, 11, 10, 11), impact: 'Medium' }, { title: 'GDP q/q', country: 'GBP', date: lz(2026, 11, 10, 8), impact: 'High' },
+    { title: 'Retail Sales m/m', country: 'USD', date: lz(2026, 11, 11, 14, 30), impact: 'High' }], new Date(2026, 11, 10, 7).getTime());
   t('Termine: nur heute, hoch, USA/Euro, deutsch', ev.map(e => e.t + ' ' + e.txt).join(' | '), '14:30 US-Inflation (VPI) | 14:30 US-Kerninflation (VPI) | 20:00 Fed-Zinsentscheid');
   t('Quartalszahlen: gross, kurz, Zeitpunkt', parseEarnings({ data: { rows: [{ name: 'Costco Wholesale Corporation', marketCap: '$479,133,598,000', time: 'time-after-hours' },
     { name: 'Ciena Corporation', marketCap: '$37,472,903,000', time: 'time-pre-market' }, { name: 'Adobe Inc.', marketCap: '$150,000,000,000', time: 'time-not-supplied' }] } }).join(', '), 'Costco (nachbörslich), Adobe');
