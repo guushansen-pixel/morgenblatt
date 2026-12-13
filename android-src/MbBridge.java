@@ -42,6 +42,10 @@ import java.util.regex.Pattern;
  *   Morgenausgabe (seit 2.0, siehe MbMorning.java).
  * aiStatus() / aiDownload() / aiPrompt(id, text): Gemini Nano auf dem Geraet
  *   (seit 2.0, siehe MbAi.java).
+ * speakStatus() / speak(json, from) / speakStop(): Vorlesen ueber die
+ *   Android-Sprachausgabe (seit 2.8, siehe MbSpeak.java).
+ * setWatch(on, specsJson, urlsJson) / watchHits() / watchClear(): Waechter
+ *   tagsueber (seit 2.8, siehe MbWatch.java).
  */
 public class MbBridge {
     static final int MAX_BYTES = 5 * 1024 * 1024;
@@ -53,12 +57,15 @@ public class MbBridge {
     private final WebView webView;
     private final HashMap<Integer, String> fetched = new HashMap<>();
     private final MbAi ai;
+    private final MbSpeak speaker;
 
     MbBridge(Activity a, WebView w) {
         activity = a; webView = w;
         ai = new MbAi(a, w);
+        speaker = new MbSpeak(a, w);
         // Alarme gehen bei App-Updates verloren: bei jedem Start neu planen.
         MbMorning.reschedule(a);
+        MbWatch.reschedule(a);
     }
 
     // ---- Abruf ------------------------------------------------------------
@@ -292,6 +299,35 @@ public class MbBridge {
 
     @JavascriptInterface
     public void aiPrompt(int id, String text) { ai.prompt(id, text); }
+
+    // ---- Vorlesen (MbSpeak, seit 2.8) ----------------------------------------
+
+    @JavascriptInterface
+    public String speakStatus() { return speaker.status(); }
+
+    @JavascriptInterface
+    public void speak(String json, int from) { speaker.speak(json, from); }
+
+    @JavascriptInterface
+    public void speakStop() { speaker.stop(); }
+
+    // ---- Waechter tagsueber (MbWatch, seit 2.8) -------------------------------
+
+    /** Regeln (JSON wie watchSpecs in index.html) und Feed-Adressen; on=false plant nichts. */
+    @JavascriptInterface
+    public void setWatch(final boolean on, final String specsJson, final String urlsJson) {
+        String specs = "[]", urls = "[]";
+        try { specs = new JSONArray(specsJson == null ? "[]" : specsJson).toString(); } catch (Exception ignored) { }
+        try { urls = new JSONArray(urlsJson == null ? "[]" : urlsJson).toString(); } catch (Exception ignored) { }
+        MbWatch.configure(activity, on, specs, urls);
+    }
+
+    /** Treffer seit der letzten Ausgabe als JSON [{t, l, w, at}]. */
+    @JavascriptInterface
+    public String watchHits() { return MbWatch.hits(activity); }
+
+    @JavascriptInterface
+    public void watchClear() { MbWatch.clearHits(activity); }
 
     // ---- intern -------------------------------------------------------------
 

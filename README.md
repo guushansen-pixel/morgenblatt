@@ -38,6 +38,12 @@ Cloud-KI.
 - **Gedächtnis** (2.5): Bekanntes klappt ein, nur das Neue bleibt; Doppeltes wird eins; Blickwinkel der Quellen.
 - **Fundus-Verbindung** (2.5): „passt zu deiner Notiz“; seit 2.6 auch umgekehrt („Neu in Morgenblatt“ in Fundus).
 - **Wochen-Geschichten** (2.6): was dich über mehrere Tage begleitet hat, mit Zeitleiste und Stand der Dinge.
+- **Frag deine Zeitung** (2.7): Frage tippen, Antwort aus den Meldungen der letzten 14 Tage.
+- **Vorlesen** (2.8): „🔊 Vorlesen“ liest Wetter, Briefing und die Meldungen mit der Android-Sprachausgabe vor, offline.
+- **Stummwörter** (2.8): Meldungen mit diesen Wörtern kommen nicht mehr (Themen → Einstellungen oder ⋯ an der Meldung).
+- **Wächter tagsüber** (2.8): um 10, 13, 16 und 19 Uhr sucht Android Neues zu verfolgten Geschichten und Wächter-Wörtern, höchstens 2 Benachrichtigungen am Tag.
+- **Was dir entgeht** (2.8): sonntags und im Archiv Geschichten, die viele Quellen brachten, die dein Gelerntes aber gedrückt hat.
+- **5 W / Was bisher geschah** (2.8): ⋯ an der Meldung, Gemini Nano beantwortet wer/was/wann/wo/warum oder fasst frühere Meldungen aus dem Gedächtnis zusammen.
 
 ### Zahlen-Quellen (2.1, kostenlos, ohne Schlüssel)
 

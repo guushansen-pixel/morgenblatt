@@ -16,8 +16,8 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$VersionName = '2.7.4',
-    [int]$VersionCode = 16,
+    [string]$VersionName = '2.8',
+    [int]$VersionCode = 17,
     [switch]$Release,
     [switch]$Install
 )
@@ -60,7 +60,8 @@ $javaDir = Join-Path $appDir ("app\src\main\java\" + $PackageId.Replace('.', '\'
 # --- Java-Quellen: Bruecke, Morgenausgabe (seit 2.0), Gemini Nano (seit 2.0),
 #     Health-OS-Tagesbericht (seit 2.2; Original in ..health-loggerandroid-src) ----
 # AssetHost + MbMigrate (seit 2.5): Seite unter https://appassets.androidplatform.net (Bedeutungsmodell)
-foreach ($f in 'MbBridge', 'MbMorning', 'MbAi', 'HealthOsBridge', 'AssetHost', 'MbMigrate', 'MbNews') {
+# MbSpeak + MbWatch (seit 2.8): Vorlesen, Waechter tagsueber
+foreach ($f in 'MbBridge', 'MbMorning', 'MbAi', 'HealthOsBridge', 'AssetHost', 'MbMigrate', 'MbNews', 'MbSpeak', 'MbWatch') {
     $src = [System.IO.File]::ReadAllText((Join-Path $ProjectRoot "android-src\$f.java"))
     $src = Replace-Once $src 'package __PACKAGE__;' "package $PackageId;" "package-Platzhalter in $f"
     Write-TextNoBom -Path (Join-Path $javaDir "$f.java") -Content $src
@@ -87,11 +88,19 @@ $manifest = Replace-Once $manifest '</activity>' @'
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+        <!-- Seit 2.8: Waechter tagsueber (MbWatch.java) -->
+        <receiver android:name=".MbWatch" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 '@.TrimEnd() '</activity>'
 # Health-OS (seit 2.2): HealthLog sichtbar machen, damit der Briefkasten erreichbar ist
+# Seit 2.8: Sprachausgabe (TTS_SERVICE) sichtbar machen, sonst findet TextToSpeech ab Android 11 keine Engine
 $appIdx = $manifest.IndexOf('<application')
 if ($appIdx -lt 0) { throw "<application fehlt im Manifest" }
-$manifest = $manifest.Substring(0, $appIdx) + "<queries><package android:name=`"com.daniel.healthlog`" /><package android:name=`"com.daniel.fundus`" /></queries>`n    " + $manifest.Substring($appIdx)
+$manifest = $manifest.Substring(0, $appIdx) + "<queries><package android:name=`"com.daniel.healthlog`" /><package android:name=`"com.daniel.fundus`" /><intent><action android:name=`"android.intent.action.TTS_SERVICE`" /></intent></queries>`n    " + $manifest.Substring($appIdx)
 Write-TextNoBom -Path $manifestPath -Content $manifest
 
 # --- Gradle: AndroidX + ML Kit (Gemini Nano), minSdk 26 (Muster: second-brain) --

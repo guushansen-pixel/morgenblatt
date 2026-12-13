@@ -28,7 +28,7 @@ APK bauen über den Wrapper (Brücke `MbAndroid`, Schalter `-Online`):
 
 ```powershell
 cd "D:\claude code projects\morgenblatt"
-.\build.ps1 -VersionName "2.7.4" -VersionCode 16 -Release   # signiert -> dist\morgenblatt-<v>.apk
+.\build.ps1 -VersionName "2.8" -VersionCode 17 -Release   # signiert -> dist\morgenblatt-<v>.apk
 ```
 
 Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
@@ -103,6 +103,13 @@ Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
   `MbAndroid.publishNews` -> `MbNews.java` (`content://com.daniel.morgenblatt.news/items`, Signatur-Check).
   Browser: `window.mbDebug.newsJson()`. Achtung Browser-Test: IndexedDB unter localhost kann nach
   abgebrochenem `deleteDatabase` haengen - dann unter 127.0.0.1:8290 testen.
+- 2.8: Stummwoerter `muteHit`/`parseWordList` (`settings.muteWords`, in `buildEdition` via `opt.muteWords`);
+  Waechter `watchSpecs`/`watchHit` (rein) -> `syncWatch` -> `MbAndroid.setWatch` -> `MbWatch.java` (10/13/16/19 Uhr,
+  max. 2 Benachrichtigungen/Tag, gleiche Regeln in Java `hit`/`fold`, nur gemeinsam aendern), Treffer `watchHits()`
+  (Browser: `window.MB_FAKE_WATCH`); Was dir entgeht `blindspots`/`pushWhy` (rein), `blindNow`, `morgenblatt.blind.v1`;
+  Erklaeren `w5Prompt`/`parseW5`, `bgItems`/`bgPrompt` (rein), `explain(it, 'w5'|'bg')` -> `it.w5`/`it.bg`;
+  Vorlesen `speechParts`/`speakClean` (rein), `Speak`, `MbSpeak.java` (Rueckrufe `mbSpeak`/`mbSpeakStatus`, Browser:
+  Web Speech API). `window.mbDebug.edition()/explain()/tab()` fuer Browser-Tests. Vorlesen und Waechter nur am Geraet testbar.
 - Adresse (2.5): Seite unter `https://appassets.androidplatform.net/www/` (`AssetHost.java`),
   erster Start über `www/migrate.html` (`MbMigrate.java`) – localStorage hängt an der Adresse.
   Fundus: `MbAndroid.fundusIndex` -> `content://com.daniel.fundus.index/cards`, `openFundus`.
@@ -124,3 +131,5 @@ Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
 8. KOSPI, Warum bewegt sich das?, Termine des Tages, Tagesform aus HealthLog (2.4)
 9. Gedächtnis (nur was neu ist), Fundus-Verbindung, Blickwinkel (2.5)
 10. Wochen-Geschichten aus dem Gedächtnis, Meldungsliste für Fundus (2.6)
+11. Frag deine Zeitung (2.7)
+12. Vorlesen, Stummwörter, Wächter tagsüber, Was dir entgeht, 5 W / Was bisher geschah (2.8)
