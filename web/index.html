@@ -118,6 +118,14 @@ html[data-theme="dark"] .tag.cont { background: #1E2C48; color: #9DB8EE; } html[
 .story ol { padding-left: 18px; margin: 6px 0 8px; } .story li { margin: 3px 0; }
 .jn { padding: 10px 0; border-top: 1px solid var(--line); } .jn:first-child { border-top: none; padding-top: 0; }
 .glance.mag a span { color: var(--muted); }
+/* 2.8: Vorlesen, Waechter, Was dir entgeht, 5 W */
+.speakbar { margin: 6px 0 4px; align-items: center; }
+.art.speaking { outline: 2px solid var(--acc); outline-offset: 6px; border-radius: 6px; }
+.glance.blind .bl { padding: 8px 0; border-top: 1px solid var(--line); font-family: var(--serif); font-size: 15px; line-height: 1.3; }
+.glance.blind .bl:first-of-type { border-top: none; }
+.glance.blind .bl a { display: inline; padding: 0; border: none; }
+.art .sum.w5 div { margin-top: 2px; }
+.art .sum.w5 i { font-style: normal; font-weight: 700; }
 .ask input { font: inherit; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: inherit; min-width: 0; }
 .ask .ans { margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: var(--bg); }
 .ask ol { padding-left: 18px; margin: 8px 0 0; } .ask li { margin: 6px 0; }
@@ -323,7 +331,8 @@ const DEFAULT_SETTINGS = { size: 12, perTopic: 3, theme: 'auto', maxAgeH: 36, po
   numbers: true,                                          // seit 2.1: Kurse und Ergebnisse oben
   quotes: true, weather: true, weekendMag: true,          // seit 2.3
   cal: true, form: true,                                  // seit 2.4
-  memory: true };                                         // seit 2.5: Gedaechtnis (Bedeutungsmodell auf dem Geraet)                                // seit 2.4: Termine des Tages, Tagesform aus HealthLog        // seit 2.3: Kurse abschaltbar, Wetter, Wochenend-Magazin
+  memory: true,                                           // seit 2.5: Gedaechtnis (Bedeutungsmodell auf dem Geraet)
+  muteWords: [], watch: true, watchWords: [] };           // seit 2.8: Stummwoerter, Waechter tagsueber
 const SEED_VER = 2;       // 2 = Ueberraschungs-Pool; neue Seed-Quellen kommen per Migration dazu
 const PER_SOURCE = 2;     // hoechstens 2 Meldungen einer Quelle je Rubrik (Vielfalt)
 
@@ -434,6 +443,44 @@ function parseFeed(xml) {
       pod: !!n.getElementsByTagName('enclosure')[0] && /audio/.test((n.getElementsByTagName('enclosure')[0].getAttribute('type') || '')) };
   }).filter(x => x.t && /^https?:\/\//.test(x.l));
 }
+/** Feed, den eine Webseite selbst anbietet (<link rel="alternate" type="application/rss+xml">), sonst null. Rein bis auf DOMParser. */
+function discoverFeed(html, base) {
+  const doc = new DOMParser().parseFromString(String(html || ''), 'text/html');
+  const l = doc.querySelector('link[rel~="alternate"][type*="rss"], link[rel~="alternate"][type*="atom"]');
+  if (!l || !l.getAttribute('href')) return null;
+  try { const u = new URL(l.getAttribute('href'), base).href; return /^https:\/\//.test(u) ? u : null; } catch (e) { return null; }
+}
+/**
+ * Webseite ohne Feed als Quelle (seit 2.8, Vorbild FreshRSS "Website scraping"): Meldungen = Links auf
+ * Artikel derselben Seite mit einem richtigen Titel (Ueberschrift im Link oder Linktext, 20-200 Zeichen,
+ * mind. 3 Woerter). Navigation, Kopf, Fuss, Impressum & Co. fallen weg. sel = eigener CSS-Selektor (optional).
+ * -> wie parseFeed [{t, s, l, d}], hoechstens 40. Rein bis auf DOMParser.
+ */
+const PAGE_SKIP = /\/(impressum|datenschutz|kontakt|login|anmelden|suche|search|sitemap|barrierefreiheit|newsletter|tag|tags|kategorie|category|autor|author|page|seite)(\/|$|\?|\d)/i;
+function parsePage(html, base, sel) {
+  const doc = new DOMParser().parseFromString(String(html || ''), 'text/html');
+  doc.querySelectorAll('script,style,noscript,nav,header,footer,aside,form,[role="navigation"],[class*="cookie"],[class*="breadcrumb"],[class*="menu"]').forEach(e => e.remove());
+  let host = ''; try { host = new URL(base).hostname.replace(/^www\./, ''); } catch (e) { return []; }
+  let as = [];
+  if (sel) { try { doc.querySelectorAll(sel).forEach(e => { const a = e.matches('a[href]') ? e : e.querySelector('a[href]'); if (a) as.push(a); }); } catch (e) { as = []; } }
+  if (!as.length) as = [].slice.call((doc.querySelector('main') || doc.body || doc).querySelectorAll('a[href]'));
+  const out = [], seen = {}, clean = x => String(x || '').replace(/\s+/g, ' ').trim();
+  as.forEach(a => {
+    let u; try { u = new URL(a.getAttribute('href'), base); } catch (e) { return; }
+    u.hash = '';
+    if (u.protocol !== 'https:' || !(u.hostname === host || u.hostname.endsWith('.' + host)) || u.href.replace(/\/$/, '') === String(base).replace(/#.*/, '').replace(/\/$/, '')) return;
+    if (PAGE_SKIP.test(u.pathname) || /\.(pdf|jpe?g|png|gif|zip|docx?|xlsx?)$/i.test(u.pathname) || u.pathname.length < 2) return;
+    const h = a.querySelector('h1,h2,h3,h4,h5');
+    const t = clean(h ? h.textContent : a.textContent) || clean(a.getAttribute('title'));
+    if (t.length < 20 || t.length > 200 || t.split(' ').length < 3 || seen[u.href]) return;
+    seen[u.href] = 1;
+    const box = a.closest('article,li,[class*="teaser"],[class*="news"],[class*="item"]');
+    const p = box && [].slice.call(box.querySelectorAll('p')).map(x => clean(x.textContent)).find(x => x.length > 40 && x !== t);
+    const tm = box && box.querySelector('time[datetime]'), d = tm ? Date.parse(tm.getAttribute('datetime')) : NaN;
+    out.push({ t, s: p ? twoSentences(p) : '', l: u.href, d: isNaN(d) ? 0 : d, pay: false });
+  });
+  return out.slice(0, 40);
+}
 
 // ---------------------------------------------------------------------
 // Doppelte Meldungen (rein): gleiche Geschichte aus mehreren Quellen
@@ -529,12 +576,13 @@ function decay(W, now) {
 /** Ausgabe zusammenstellen (rein). shown = schon in frueheren Ausgaben. -> {ids, more, meta:{id:{why,also}}} */
 function buildEdition(items, W, topics, opt) {
   const now = opt.now, shown = opt.shown || {}, react = opt.react || {};
-  const fresh = items.filter(it => !shown[it.id] && react[it.id] !== -1 && (now - (it.d || it.f)) < (it.pod ? opt.podcastAgeD * D : opt.maxAgeH * H) && !(opt.muted || {})[it.src]);
+  const fresh = items.filter(it => !shown[it.id] && react[it.id] !== -1 && (now - (it.d || it.f)) < (it.pod ? opt.podcastAgeD * D : opt.maxAgeH * H) && !(opt.muted || {})[it.src] && !muteHit(it, opt.muteWords));
   const groups = clusterItems(fresh.sort((a, b) => (b.d || 0) - (a.d || 0)));
   const scored = groups.map(g => {
     const sc = scoreItem(g.best, W, topics, now, g.also.length);
     if (opt.mag) { const m = magBonus(g.best); if (m) { sc.s += m; if (m > 0) sc.why.push('zum Lesen am Wochenende'); } }
     const f = followMatch(g.best.t, opt.follow); if (f) { sc.s += 1.5; sc.why.unshift('du verfolgst das'); }
+    const wk = (opt.watchWords || []).find(k => hasWord(g.best.t + ' ' + (g.best.s || ''), k)); if (wk && !f) { sc.s += 1; sc.why.unshift('Wächter: ' + wk); }
     return { it: g.best, also: g.also, s: sc.s, why: sc.why, fol: f ? f.id : undefined };
   })
     .filter(x => (W.topic[x.it.topic] || 0) > -2.5).sort((a, b) => b.s - a.s);
@@ -580,6 +628,62 @@ function prevStory(it, prevItems) {
   if (!prevItems || !prevItems.length) return null;
   const A = words(it.t);
   return prevItems.find(p => p.id !== it.id && p.l !== it.l && words(p.t).filter(w => A.indexOf(w) >= 0).length >= 2 && similar(p.t, it.t) >= 0.45) || null;
+}
+
+// ---------------------------------------------------------------------
+// 2.8: Stummwoerter, Waechter, Was dir entgeht (rein)
+// ---------------------------------------------------------------------
+/** Stummwort, das in Titel oder Anriss steht (ganzes Wort, Umlaute egal), sonst null. */
+function muteHit(it, list) {
+  if (!list || !list.length) return null;
+  const tx = it.t + ' ' + (it.s || '');
+  return list.find(w => hasWord(tx, w)) || null;
+}
+/** Eingabe "Dschungelcamp, Bachelor; Helene Fischer" -> bereinigte Liste ohne Doppelte. */
+function parseWordList(s) {
+  const out = [], seen = {};
+  String(s || '').split(/[,;\n]+/).forEach(w => { w = w.replace(/\s+/g, ' ').trim().slice(0, 40); const k = fold(w); if (w.length >= 2 && !seen[k]) { seen[k] = 1; out.push(w); } });
+  return out;
+}
+/**
+ * Waechter tagsueber: was Android alle paar Stunden in den Schlagzeilen sucht.
+ * Verfolgte Geschichten: mind. 2 ihrer Woerter und 40 % der Liste (wie followMatch).
+ * Waechter-Stichwoerter: die ganze Wortgruppe. MbWatch.java rechnet genau so (fold + Wortgrenzen).
+ */
+function watchSpecs(follow, keys) {
+  const out = [];
+  (follow || []).forEach(f => { if (f.w && f.w.length >= 2) { const w = f.w.slice(0, 8); out.push({ id: f.id, label: f.t, w, min: Math.max(2, Math.ceil(0.4 * w.length)) }); } });
+  (keys || []).forEach(k => { const w = fold(k).replace(/[^a-z0-9-]+/g, ' ').trim().split(' ').filter(Boolean); if (w.length) out.push({ id: 'k:' + w.join(' '), label: k, w, min: w.length, phrase: 1 }); });
+  return out;
+}
+function watchHit(title, spec) {
+  const A = ' ' + fold(title).replace(/[^a-z0-9-]+/g, ' ') + ' ';
+  if (spec.phrase) return A.indexOf(' ' + spec.w.join(' ') + ' ') >= 0;
+  return spec.w.filter(w => A.indexOf(' ' + w + ' ') >= 0).length >= spec.min;
+}
+/** Was das Gelernte an einer Meldung drueckt (fuer "Was dir entgeht"), staerkstes zuerst. */
+function pushWhy(it, W, topics) {
+  const r = [], tp = topicById(it.topic, topics) || { name: it.topic };
+  if ((W.topic[it.topic] || 0) <= -0.3) r.push([W.topic[it.topic], 'Thema ' + tp.name]);
+  if ((W.source[it.src] || 0) <= -0.3) r.push([W.source[it.src], 'Quelle']);
+  words(it.t).forEach(w => { if ((W.word[w] || 0) <= -0.3) r.push([W.word[w], '„' + w + '“']); });
+  return r.sort((a, b) => a[0] - b[0]).slice(0, 3).map(x => x[1] + ' ' + x[0].toFixed(1).replace('.', ',').replace('-', '−'));
+}
+/**
+ * Was dir entgeht (gegen die eigene Blase, Vorbild Ground News "Blindspot"): Geschichten der letzten
+ * opt.days Tage, die mind. 3 Quellen brachten, die aber nie in einer Ausgabe standen, weil dein Gelerntes
+ * sie um mind. 1 Punkt gedrueckt hat. Stummgeschaltetes (Quellen, Stummwoerter) und 👎 bleiben draussen –
+ * das hast du selbst entschieden. -> [{it, n (Quellen), pen, why}]
+ */
+function blindspots(items, W, topics, opt) {
+  const now = opt.now, shown = opt.shown || {}, react = opt.react || {}, E = { topic: {}, source: {}, word: {} };
+  const pool = items.filter(it => now - (it.d || it.f) < (opt.days || 7) * D && react[it.id] == null && !(opt.muted || {})[it.src] && !muteHit(it, opt.muteWords) && !(topicById(it.topic, topics) || {}).off);
+  return clusterItems(pool.sort((a, b) => (b.d || 0) - (a.d || 0)))
+    .filter(g => !g.also.concat([g.best]).some(x => shown[x.id] || react[x.id] != null))
+    .map(g => { const n = new Set(g.also.concat([g.best]).map(x => x.src)).size; return { it: g.best, n, pen: Math.round((scoreItem(g.best, W, topics, now, 0).s - scoreItem(g.best, E, topics, now, 0).s) * 100) / 100 }; })
+    .filter(x => x.n >= 3 && x.pen <= -1)
+    .sort((a, b) => b.n - a.n || a.pen - b.pen).slice(0, opt.n || 3)
+    .map(x => Object.assign(x, { why: pushWhy(x.it, W, topics) }));
 }
 
 // ---------------------------------------------------------------------
@@ -642,7 +746,9 @@ async function fetchAll(onProgress, usePre) {
       const src = queue.shift();
       try {
         const xml = await getText(src.url, usePre);
-        const list = parseFeed(xml);
+        const list = src.page ? parsePage(xml, src.url, src.sel) : parseFeed(xml);
+        const first = src.page && !(db.health[src.id] || {}).since;   // 2.8: Webseite ohne Feed – beim ersten Mal ist alles "alt"
+        if (src.page && !list.length) throw new Error('keine Meldungen auf der Seite');
         if (!list) throw new Error('kein Feed');
         let n = 0;
         list.slice(0, 60).forEach(x => {
@@ -652,7 +758,7 @@ async function fetchAll(onProgress, usePre) {
           const id = hashId(x.l);
           if (known.has(id)) return;
           known.add(id); added++; n++;
-          db.items.push({ id, t: x.t, s: x.s, l: x.l, src: src.id, topic: src.topic, d: x.d || now, f: now, pod: x.pod || undefined, img: x.img || undefined });
+          db.items.push({ id, t: x.t, s: x.s, l: x.l, src: src.id, topic: src.topic, d: x.d || (first ? now - 40 * H : now), f: now, pod: x.pod || undefined, img: x.img || undefined });
         });
         const ph = db.health[src.id] || {};
         db.health[src.id] = { ok: true, at: now, n: list.length, since: ph.since || now, lastNew: n ? now : (ph.lastNew || ph.since || now) };
@@ -992,7 +1098,7 @@ function makeEdition(mode) {
   const shown = Object.assign(shownMap(t), Object.fromEntries(seen.map(id => [id, 1])));
   const prevItems = []; db.eds.filter(e => e.date !== t && e.by !== 'claude' && Date.now() - e.at < 4 * D).forEach(e => e.ids.forEach(id => { const it = db.items.find(i => i.id === id); if (it) prevItems.push(it); }));
   const mag = db.settings.weekendMag !== false && isWeekend(Date.now());
-  const r = buildEdition(db.items, db.w, db.topics, { now: Date.now(), shown, react: db.react, muted: mutedMap(), follow: db.follow, prevItems, mag,
+  const r = buildEdition(db.items, db.w, db.topics, { now: Date.now(), shown, react: db.react, muted: mutedMap(), muteWords: db.settings.muteWords, watchWords: db.settings.watchWords, follow: db.follow, prevItems, mag,
     size: mag ? Math.max(6, Math.round(db.settings.size * 0.7)) : db.settings.size, perTopic: mag ? Math.min(2, db.settings.perTopic) : db.settings.perTopic,
     maxAgeH: mag ? Math.max(72, db.settings.maxAgeH) : db.settings.maxAgeH, podcastAgeD: db.settings.podcastAgeD, surprises: surpriseCount() });
   // verfolgte Geschichten: zuletzt gesehen merken, nach 10 Tagen ohne Neues vergessen
@@ -1016,6 +1122,7 @@ async function refresh(rebuild) {
     const r = await fetchAll((d, n) => { const b = $('pbar'); if (b) b.style.width = Math.round(d / n * 100) + '%'; }, usePre);
     if (pNum) await pNum;
     const ed = makeEdition(todayEd() && !rebuild ? 'refresh' : 'fresh');
+    syncWatch(); try { if (bridge && bridge.watchClear) bridge.watchClear(); } catch (e) { }   // 2.8: Waechter-Treffer sind jetzt in der Ausgabe
     const nNew = ed.prevAt ? ed.ids.filter(id => { const it = db.items.find(i => i.id === id); return it && it.f > ed.prevAt; }).length : 0;
     st.textContent = r.ok + ' von ' + r.total + ' Quellen erreicht · ' +
       (ed.prevAt && !r.added ? 'nichts Neues seit ' + new Date(ed.prevAt).toTimeString().slice(0, 5)
@@ -1026,7 +1133,7 @@ async function refresh(rebuild) {
 }
 /** Nachschlag: die naechsten n aus dem Rest (oder nach Aktualisieren: neue, die besser sind als der Durchschnitt). */
 function addMore(ed, n, onlyNew) {
-  const r = buildEdition(db.items, db.w, db.topics, { now: Date.now(), shown: Object.assign(shownMap(ed.date), Object.fromEntries(ed.ids.map(i => [i, 1]))), react: db.react, muted: mutedMap(), size: 99, perTopic: 99, maxAgeH: db.settings.maxAgeH, podcastAgeD: db.settings.podcastAgeD });
+  const r = buildEdition(db.items, db.w, db.topics, { now: Date.now(), shown: Object.assign(shownMap(ed.date), Object.fromEntries(ed.ids.map(i => [i, 1]))), react: db.react, muted: mutedMap(), muteWords: db.settings.muteWords, size: 99, perTopic: 99, maxAgeH: db.settings.maxAgeH, podcastAgeD: db.settings.podcastAgeD });
   ed.meta = Object.assign({}, ed.meta || {}, r.meta);
   if (onlyNew) { ed.more = r.ids.filter(id => id !== undefined).slice(0, 30); }
   else { const add = (ed.more || []).filter(id => ed.ids.indexOf(id) < 0).slice(0, n); ed.ids = ed.ids.concat(add); ed.more = (ed.more || []).filter(id => add.indexOf(id) < 0); }
@@ -1255,7 +1362,7 @@ function newsJson() {
   return JSON.stringify({ at: Date.now(), model: 'multilingual-e5-small', items });
 }
 function publishNews() { if (!bridge || !bridge.publishNews) return; try { bridge.publishNews(newsJson()); } catch (e) { } }
-window.mbDebug = { newsJson: () => newsJson() };   // Browser-Test
+window.mbDebug = { newsJson: () => newsJson(), db: () => db, edition: m => { const e = makeEdition(m || 'fresh'); renderToday(); return e; }, explain: (id, k) => explain(db.items.find(i => i.id === id), k), tab: n => tab(n), page: (h, u) => ({ feed: discoverFeed(h, u), items: parsePage(h, u).map(x => x.t + ' -> ' + x.l) }) };   // Browser-Test (2.8: Ausgabe, Erklaeren, Tabs)
 // ---- Fundus-Inhaltsliste (Fundus 2.13)
 let fundusCards = null;
 function loadFundus() {
@@ -1376,11 +1483,18 @@ function articleHtml(it, ed, lead, secLead) {
     (view ? '<div class="view"><b>👁 Blickwinkel:</b> ' + esc(view) + '</div>' : '') +
     (fu ? '<a href="#" class="fulink" data-fucard="' + esc(fu.cid) + '">🔖 passt zu deiner Notiz „' + esc(fu.t) + '“</a>' : '') +
     (it.sum ? '<div class="sum"><b>Kurzfassung (Gemini Nano)</b>' + esc(it.sum) + '</div>' : '') +
+    (it.w5 ? '<div class="sum w5"><b>5 W (Gemini Nano)</b>' + it.w5.map(([k, v]) => '<div><i>' + k + ':</i> ' + esc(v) + '</div>').join('') + '</div>' : '') +
+    (it.bg && it.bg.x ? '<div class="sum"><b>Bisher (aus ' + it.bg.n + (it.bg.n === 1 ? ' früheren Meldung' : ' früheren Meldungen') + ', Gemini Nano)</b>' + esc(it.bg.x) + '</div>' : '') +
     '<div class="meta">' + esc(srcName(it)) + ' · ' + ago(it.d || it.f) + (it.pod ? ' · 🎧 Podcast' : '') + (also.length ? ' · auch bei ' + esc(also.slice(0, 3).join(', ')) : '') + '</div>' +
     (m.why && m.why.length ? '<div class="why">weil: ' + esc(m.why.join(' · ')) + '</div>' : '') +
     '<div class="acts"><button data-r="1" class="' + (r === 1 ? 'on-up' : '') + '" title="mehr davon">👍</button><button data-r="ok" class="okb' + (r === 'ok' ? ' on-ok' : '') + '" title="passt so – weder mehr noch weniger">ok</button><button data-r="-1" class="' + (r === -1 ? 'on-down' : '') + '" title="nicht mehr">👎</button>' +
     '<span class="sp"></span>' + (it.l && !it.pod ? '<button data-read="1" class="fu' + (texts[it.id] && texts[it.id].x ? ' rd-ok' : '') + '" title="Lesen in der App">📖</button>' : '') + (it.l && !it.sum && Nano.ready() ? '<button data-sum="1" class="fu" title="Kurzfassung auf dem Gerät">✨ Kurz</button>' : '') +
     '<button data-fu="1" class="fu" title="In Fundus merken">🔖</button><button data-more="1" title="mehr">⋯</button></div></article>';
+}
+/** Meldungen einer Ausgabe in Rubriken-Reihenfolge (wie gezeigt und vorgelesen). */
+function edItems(ed) {
+  const items = ed.ids.map(id => itemById(id, ed)).filter(Boolean), order = db.topics.map(t => t.id);
+  return items.sort((a, b) => (order.indexOf(a.topic) + 99) % 99 - (order.indexOf(b.topic) + 99) % 99);
 }
 function renderToday() {
   const ed = viewEd || todayEd() || db.eds.filter(e => e.date === ymd(Date.now())).pop();
@@ -1391,12 +1505,10 @@ function renderToday() {
     $('btn-first').onclick = () => refresh(true);
     return;
   }
-  const items = ed.ids.map(id => itemById(id, ed)).filter(Boolean);
+  const items = edItems(ed);
   let h = '', lastTopic = null, n = 0;
-  const order = db.topics.map(t => t.id);
-  items.sort((a, b) => (order.indexOf(a.topic) + 99) % 99 - (order.indexOf(b.topic) + 99) % 99);
   const secName = it => { const tp = topicById(it.topic) || { name: it.topic }; return tp.surprise ? 'Zum Schluss' : tp.name; };
-  if (!viewEd) { h += numbersHtml(db.nums); askOura(); h += deepHtml(ed); }
+  if (!viewEd) { h += watchHitsHtml(); h += numbersHtml(db.nums); askOura(); h += deepHtml(ed); }
   if (!viewEd && ed.by !== 'claude') {
     if (ed.brief) h += '<div class="brief"><h4>Heute wichtig <small>Gemini Nano, auf dem Gerät</small></h4><p>' + esc(ed.brief) + '</p></div>';
     else if (items.length >= 4 && Nano.ready() && !briefFailed[ed.at]) { h += '<div class="brief wait"><h4>Heute wichtig</h4><p>✨ Gemini Nano liest die Ausgabe …</p></div>'; makeBrief(ed, items); }
@@ -1407,6 +1519,9 @@ function renderToday() {
     if (sts.length) h += '<div class="glance mag"><h4>Geschichten der Woche</h4>' + sts.map(st => '<a href="#" data-week="1"><span title="Tage">' + esc(storyDays(st)) + '</span><b class="grow" style="font-weight:600">' + esc(st.t) + '</b></a>' +
       (dossiers[st.id] ? '<div class="small" style="padding:0 0 8px 74px;opacity:.85">' + esc(dossiers[st.id].x) + '</div>' : '')).join('') + '</div>';
   }
+  if (!viewEd && items.length && Speak.status() === 'bereit') h += '<div class="row speakbar" id="speakbar"></div>';
+  // Sonntags: was dir entgeht (gegen die eigene Blase)
+  if (!viewEd && new Date().getDay() === 0) h += blindHtml(blindNow());
   // Sonntags: Hinweis auf den Wochenrueckblick
   if (!viewEd && new Date().getDay() === 0) h += '<div class="weekhint"><span class="grow"><b>Dein Wochenrückblick</b><div class="muted small">Was dir diese Woche gefallen hat</div></span><button class="small" id="btn-week">Ansehen</button></div>';
   // Auf einen Blick: die fuenf wichtigsten nach Punkten (ohne Ueberraschungen)
@@ -1442,6 +1557,7 @@ function renderToday() {
   document.querySelectorAll('#paper [data-q]').forEach(d => d.onclick = () => { whyOpen.n = whyOpen.n === d.dataset.q ? null : d.dataset.q; const y = window.scrollY; renderToday(); window.scrollTo(0, y); });
   document.querySelectorAll('#paper [data-week]').forEach(a => a.onclick = e => { e.preventDefault(); tab('archive'); });
   watchDone(ed);
+  Speak.show(); bindBlind('#paper'); bindWatchHits();
   document.querySelectorAll('#paper [data-fucard]').forEach(a => a.onclick = e => { e.preventDefault(); if (bridge && bridge.openFundus) bridge.openFundus(a.dataset.fucard); else toast('Fundus öffnet sich in der App'); });
   if (!viewEd) setTimeout(() => deepen(ed), 400);
   document.querySelectorAll('#paper [data-jump]').forEach(b => b.onclick = e => { e.preventDefault(); const t = $(b.dataset.jump); if (t) window.scrollTo({ top: t.getBoundingClientRect().top + window.scrollY - 12, behavior: 'smooth' }); });
@@ -1519,17 +1635,24 @@ function itemMenu(it, ed) {
     (it.l && !it.pod ? '<button class="block primary" id="mm-read">In der App lesen</button>' : '') +
     (it.l ? '<button class="block ghost" id="mm-open">Im Browser öffnen</button>' : '') +
     '<button class="block ghost" id="mm-follow">' + (followMatch(it.t, db.follow) ? 'Geschichte nicht mehr verfolgen' : 'Geschichte verfolgen (bleibt oben, bis nichts Neues mehr kommt)') + '</button>' +
+    (Nano.ready() && !it.w5 ? '<button class="block ghost" id="mm-w5">✨ 5 W: wer, was, wann, wo, warum</button>' : '') +
+    (Nano.ready() && !(it.bg && it.bg.x) && db.settings.memory !== false ? '<button class="block ghost" id="mm-bg">✨ Was bisher geschah (aus deinem Gedächtnis)</button>' : '') +
     '<button class="block ghost" id="mm-fundus">In Fundus merken</button>' +
     '<button class="block ghost" id="mm-share">Teilen …</button>' +
     (src ? '<button class="block ghost" id="mm-mute">Quelle „' + esc(src.name) + '“ stumm schalten</button>' : '') +
+    (words(it.t).length ? '<div class="small muted" style="margin:10px 0 4px">Wort stumm schalten (Meldungen damit kommen nicht mehr):</div><div class="chips">' + words(it.t).slice(0, 8).map(w => '<span data-mw="' + esc(w) + '">' + esc(w) + '</span>').join('') + '</div>' : '') +
     '<button class="block ghost" id="mm-x">Schließen</button>');
   if ($('mm-open')) $('mm-open').onclick = () => { closeModal(); openLink(it.l); };
   if ($('mm-read')) $('mm-read').onclick = () => { closeModal(); openReader(it); };
   $('mm-fundus').onclick = () => { closeModal(); toFundus(it); };
+  if ($('mm-w5')) $('mm-w5').onclick = () => { closeModal(); explain(it, 'w5'); };
+  if ($('mm-bg')) $('mm-bg').onclick = () => { closeModal(); explain(it, 'bg'); };
+  document.querySelectorAll('#modal [data-mw]').forEach(c => c.onclick = () => { addMuteWord(c.dataset.mw); closeModal(); });
   $('mm-follow').onclick = () => {
     const f = followMatch(it.t, db.follow);
     if (f) { db.follow = db.follow.filter(x => x !== f); toast('Nicht mehr verfolgt'); }
-    else { const w = words(it.t); if (w.length < 2) { closeModal(); toast('Titel zu kurz zum Verfolgen'); return; } db.follow.push({ id: 'f' + Date.now().toString(36), t: it.t, w: w.slice(0, 8), at: Date.now(), last: Date.now() }); toast('Wird verfolgt: neue Meldungen dazu kommen nach oben'); }
+    else { const w = words(it.t); if (w.length < 2) { closeModal(); toast('Titel zu kurz zum Verfolgen'); return; } db.follow.push({ id: 'f' + Date.now().toString(36), t: it.t, w: w.slice(0, 8), at: Date.now(), last: Date.now() }); toast(db.settings.watch !== false ? 'Wird verfolgt: kommt nach oben, tagsüber meldet sich der Wächter' : 'Wird verfolgt: neue Meldungen dazu kommen nach oben'); }
+    syncWatch();
     const m = (ed.meta || {})[it.id]; if (m) { const nf = followMatch(it.t, db.follow); if (nf) m.fol = nf.id; else delete m.fol; }
     saveAll(); closeModal(); const y = window.scrollY; renderToday(); window.scrollTo(0, y);
   };
@@ -1610,6 +1733,191 @@ async function makeBrief(ed, items) {
   } catch (e) { briefFailed[ed.at] = 1; }
   delete briefRunning[ed.at];
   if ($('s-today').classList.contains('active') && !viewEd) { const y = window.scrollY; renderToday(); window.scrollTo(0, y); }
+}
+// ---------------------------------------------------------------------
+// Erklaer-Knoepfe (seit 2.8, Vorbild Particle "5Ws" / Kagi News "Hintergrund"): auf Tipp, Gemini Nano
+// ---------------------------------------------------------------------
+const W5 = ['Wer', 'Was', 'Wann', 'Wo', 'Warum'];
+function w5Prompt(it, txt) {
+  return 'Beantworte zu dieser Nachricht die fünf W-Fragen auf Deutsch, je eine kurze Zeile in genau diesem Format:\nWer: …\nWas: …\nWann: …\nWo: …\nWarum: …\n' +
+    'Verwende NUR, was im Text steht. Steht etwas nicht drin, schreibe „unklar“. Keine Einleitung.\n\nTitel: ' + it.t + '\n\nText:\n' + String(txt || it.s || '').slice(0, 3500);
+}
+/** Nano-Antwort -> [[Frage, Antwort]] in fester Reihenfolge; null, wenn weniger als 3 Zeilen erkannt. Rein. */
+function parseW5(out) {
+  const m = {};
+  String(out || '').split('\n').forEach(l => { const x = /^\s*[-*•]?\s*\**(Wer|Was|Wann|Wo|Warum)\**\s*[:?–-]\s*(.+)$/i.exec(l); if (x) { const k = W5.find(w => w.toLowerCase() === x[1].toLowerCase()); if (k && !m[k]) m[k] = x[2].replace(/\*+/g, '').trim(); } });
+  const r = W5.filter(k => m[k]).map(k => [k, m[k]]);
+  return r.length >= 3 ? r : null;
+}
+/**
+ * Hintergrund aus dem Gedaechtnis (rein): fruehere Meldungen (vor heute) zur selben Sache, aelteste zuerst.
+ * Naehe minus Grundlinie wie bei "Frag deine Zeitung"; ab 0,08 und hoechstens 0,04 unter dem besten Treffer.
+ */
+function bgItems(v, mem, selfId, today, n) {
+  const L = mem.filter(m => m.v && m.id !== selfId);
+  if (!L.length) return [];
+  const sims = L.map(m => cosv(v, m.v)), base = sims.reduce((a, b) => a + b, 0) / sims.length;
+  const sc = L.map((m, i) => ({ m, sem: sims[i] - base })).filter(x => x.m.seen && x.m.seen < today);
+  const best = Math.max.apply(null, sc.map(x => x.sem).concat([-1]));
+  return sc.filter(x => x.sem >= 0.08 && x.sem >= best - 0.04).sort((a, b) => b.sem - a.sem).slice(0, n || 6)
+    .sort((a, b) => a.m.seen < b.m.seen ? -1 : a.m.seen > b.m.seen ? 1 : 0);
+}
+function bgPrompt(it, list) {
+  return 'Erkläre in zwei bis drei Sätzen auf Deutsch, was zu dieser Nachricht bisher geschah – nur aus den früheren Meldungen unten, mit Tag. ' +
+    'Erfinde nichts dazu. Passt eine frühere Meldung nicht, lass sie weg. Keine Überschrift, keine Aufzählung.\n\nHeute: ' + it.t +
+    '\n\nFrühere Meldungen:\n' + list.map(x => '- ' + fmtDay(x.m.seen).replace(/ \d{4}$/, '') + ' (' + (x.m.src || '') + '): ' + x.m.t + (x.m.s && x.m.s !== x.m.t ? ' – ' + String(x.m.s).slice(0, 180) : '')).join('\n').slice(0, 3000);
+}
+const explainBusy = {};
+async function explain(it, kind) {
+  const key = kind + it.id; if (explainBusy[key]) return; explainBusy[key] = 1;
+  toast(kind === 'w5' ? '✨ Gemini Nano beantwortet die 5 W …' : '🧠 suche frühere Meldungen …');
+  try {
+    if (kind === 'w5') {
+      let txt = texts[it.id] && texts[it.id].x ? texts[it.id].x : '';
+      if (!txt && it.l) { try { txt = articleText(await getText(it.l)); } catch (e) { } }
+      if (txt.length < 300) txt = (it.sum || it.s || '');
+      const r = parseW5(await Nano.prompt(w5Prompt(it, txt)));
+      if (!r) throw new Error('Nano hat keine 5 W geliefert');
+      it.w5 = r;
+    } else {
+      if (db.settings.memory === false) throw new Error('Dafür braucht es das Gedächtnis (Themen → Einstellungen)');
+      if (await embInit() !== 'bereit') throw new Error('Bedeutungsmodell fehlt');
+      await memLoad();
+      await ensureVecs([it]);
+      const v = vecOf(it.id); if (!v) throw new Error('Meldung noch nicht gelesen');
+      const list = bgItems(v, [...MEMDB.map.values()], it.id, ymd(Date.now()), 6);
+      if (!list.length) { it.bg = { x: '', n: 0 }; throw new Error('Dazu stand in den letzten 14 Tagen nichts in deinen Ausgaben'); }
+      const out = String(await Nano.prompt(bgPrompt(it, list))).trim();
+      it.bg = { x: out.replace(/^\s*[-*•]\s*/gm, '').replace(/\n+/g, ' '), n: list.length, d: list.map(x => x.m.seen) };
+    }
+    signal(it, 's'); saveAll();
+  } catch (e) { toast(String(e.message || e)); }
+  delete explainBusy[key];
+  rerenderToday();
+}
+// ---------------------------------------------------------------------
+// Vorlesen (seit 2.8, Vorbild Google "Daily Listen"/Huxe, aber offline): Android-Sprachausgabe auf dem Geraet
+// ---------------------------------------------------------------------
+/** Text fuers Ohr (rein): ohne Links, Emojis, Ticker-Zeichen; Mittelpunkte werden Pausen. */
+function speakClean(s) {
+  return String(s || '').replace(/https?:\/\/\S+/g, '').replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, '')
+    .replace(/\+{2,}/g, ' ').replace(/\s*·\s*/g, ', ').replace(/\s*[|]\s*/g, ', ').replace(/°/g, ' Grad').replace(/\s+/g, ' ').trim();
+}
+/**
+ * Was vorgelesen wird (rein): Begruessung mit Tag, Wetter, Briefing, dann die Meldungen der Ausgabe in
+ * Rubriken-Reihenfolge (Titel + Kurzfassung bzw. Anriss); "Nichts Neues" faellt weg. -> [{x, id?}]
+ */
+function speechParts(ed, items, opt) {
+  const o = opt || {}, out = [], say = (x, id) => { x = speakClean(x); if (x) out.push(id ? { x, id } : { x }); };
+  say('Morgenblatt für ' + fmtDay(ed.date).replace(/ \d{4}$/, '') + '.');
+  (o.weather || []).forEach(w => say(w.txt + '.'));
+  if (ed.brief) say('Heute wichtig. ' + ed.brief);
+  let last = null;
+  items.forEach(it => {
+    if (o.skip && o.skip[it.id]) return;
+    const tp = topicById(it.topic, o.topics) || { name: it.topic };
+    const sec = tp.surprise ? 'Zum Schluss' : tp.name;
+    const body = it.sum || (it.s && it.s !== it.t ? it.s : '');
+    say((sec !== last ? sec + '. ' : '') + it.t.replace(/[.:!?]?\s*$/, '.') + (body ? ' ' + body : ''), it.id);
+    last = sec;
+  });
+  say('Das war dein Morgenblatt. Einen guten Tag!');
+  return out;
+}
+const Speak = {
+  parts: [], at: -1, on: false,
+  native() { return !!(bridge && bridge.speak); },
+  status() { try { return Speak.native() ? bridge.speakStatus() : ('speechSynthesis' in window ? 'bereit' : 'nicht verfuegbar'); } catch (e) { return 'nicht verfuegbar'; } },
+  start(parts, from) {
+    Speak.parts = parts; Speak.on = true; Speak.at = from || 0;
+    if (Speak.native()) { bridge.speak(JSON.stringify(parts.map(p => p.x)), from || 0); }
+    else {   // Browser (Test): Web Speech API
+      speechSynthesis.cancel();
+      parts.slice(from || 0).forEach((p, k) => { const u = new SpeechSynthesisUtterance(p.x); u.lang = 'de-DE'; const i = (from || 0) + k; u.onstart = () => window.mbSpeak('start', i); if (i === parts.length - 1) u.onend = () => window.mbSpeak('done', i); speechSynthesis.speak(u); });
+    }
+    Speak.show();
+  },
+  stop() { Speak.on = false; Speak.at = -1; try { Speak.native() ? bridge.speakStop() : speechSynthesis.cancel(); } catch (e) { } Speak.show(); },
+  next() { if (Speak.on && Speak.at + 1 < Speak.parts.length) Speak.start(Speak.parts, Speak.at + 1); else Speak.stop(); },
+  show() {
+    document.querySelectorAll('#paper .art.speaking').forEach(el => el.classList.remove('speaking'));
+    const p = Speak.on && Speak.parts[Speak.at], el = p && p.id && $('a-' + p.id);
+    if (el) { el.classList.add('speaking'); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    const b = $('speakbar');
+    if (b) b.innerHTML = Speak.on ? '<span class="grow">🔊 ' + (Speak.at + 1) + ' von ' + Speak.parts.length + '</span><button class="small ghost" id="sp-next">⏭ Weiter</button><button class="small" id="sp-stop">⏹ Stopp</button>'
+      : '<button class="block ghost" id="sp-go">🔊 Vorlesen</button>';
+    if ($('sp-go')) $('sp-go').onclick = () => { const ed = todayEd(); if (ed) Speak.start(speechParts(ed, edItems(ed), { topics: db.topics, weather: db.settings.numbers && db.settings.weather !== false && db.nums ? db.nums.w : [], skip: (ed.deep || {}).nothing }), 0); };
+    if ($('sp-stop')) $('sp-stop').onclick = Speak.stop;
+    if ($('sp-next')) $('sp-next').onclick = Speak.next;
+  },
+};
+window.mbSpeakStatus = function () { rerenderToday(); if ($('s-topics').classList.contains('active')) renderTopics(); };
+/** Rueckruf von MbSpeak.java (und im Browser von der Web Speech API): start i / done / stop / error. */
+window.mbSpeak = function (ev, i) {
+  if (ev === 'start') { Speak.at = +i; Speak.on = true; }
+  else if (ev === 'done' || ev === 'stop' || ev === 'error') { Speak.on = false; Speak.at = -1; if (ev === 'error') toast('Vorlesen ging nicht – Sprachausgabe unter Themen prüfen'); }
+  Speak.show();
+};
+// ---------------------------------------------------------------------
+// Stummwoerter, Waechter, Was dir entgeht (seit 2.8): Anzeige und Android-Anschluss
+// ---------------------------------------------------------------------
+function addMuteWord(w) {
+  const s = db.settings, l = parseWordList((s.muteWords || []).concat([w]).join(','));
+  s.muteWords = l; saveAll();
+  const ed = todayEd(), gone = ed ? ed.ids.filter(id => { const it = itemById(id, ed); return it && muteHit(it, [w]); }).length : 0;
+  toast('„' + w + '“ ist stumm' + (gone ? ' – ab der nächsten Ausgabe ' + gone + ' weniger' : '') + ' (unter Themen wieder an)');
+}
+/** Feed-Adressen der eingeschalteten Quellen, wichtigste Rubriken zuerst (Morgenausgabe, Waechter). */
+function feedUrls() {
+  const order = db.topics.filter(t => !t.off).map(t => t.id);
+  return db.sources.filter(x => x.on && order.indexOf(x.topic) >= 0)
+    .sort((a, b) => order.indexOf(a.topic) - order.indexOf(b.topic) || (db.w.source[b.id] || 0) - (db.w.source[a.id] || 0)).map(x => x.url);
+}
+/** Waechter an Android melden: was gesucht wird (verfolgte Geschichten + Stichwoerter) und in welchen Feeds (hoechstens 40). */
+function syncWatch() {
+  if (!bridge || !bridge.setWatch) return;
+  const specs = db.settings.watch !== false ? watchSpecs(db.follow, db.settings.watchWords) : [];
+  try { bridge.setWatch(specs.length > 0, JSON.stringify(specs), JSON.stringify(feedUrls().slice(0, 40))); } catch (e) { }
+}
+/** Treffer des Waechters seit der letzten Ausgabe (von MbWatch.java; im Browser window.MB_FAKE_WATCH). */
+function watchHits() {
+  let raw = '[]';
+  try { raw = window.MB_FAKE_WATCH ? JSON.stringify(window.MB_FAKE_WATCH) : bridge && bridge.watchHits ? bridge.watchHits() : '[]'; } catch (e) { }
+  try { return JSON.parse(raw).filter(h => h && h.t); } catch (e) { return []; }
+}
+function watchHitsHtml() {
+  const hs = watchHits(); if (!hs.length) return '';
+  return '<div class="glance watch"><h4>Wächter <small>seit der Ausgabe</small></h4>' + hs.slice(-6).reverse().map(h => '<a href="' + esc(h.l || '#') + '" target="_blank" rel="noopener"><span>' + esc(hm(h.at)) + '</span><b class="grow" style="font-weight:600">' + esc(h.t) + '<div class="muted small" style="font-weight:400">zu „' + esc(String(h.w || '').length > 40 ? String(h.w).slice(0, 38) + ' …' : h.w) + '“</div></b></a>').join('') +
+    '<div class="row" style="margin-top:6px"><button class="small ghost grow" id="wh-refresh">Aktualisieren</button><button class="small ghost grow" id="wh-ok">Gesehen</button></div></div>';
+}
+function bindWatchHits() {
+  const clear = () => { if (window.MB_FAKE_WATCH) window.MB_FAKE_WATCH = []; try { bridge && bridge.watchClear && bridge.watchClear(); } catch (e) { } };
+  if ($('wh-ok')) $('wh-ok').onclick = () => { clear(); rerenderToday(); };
+  if ($('wh-refresh')) $('wh-refresh').onclick = () => { clear(); refresh(false); };
+}
+const blindDone = load('morgenblatt.blind.v1', {});   // {itemId: at} – schon beantwortet, kommt nicht wieder
+let blindMemo = { k: '', r: [] };
+function blindNow() {
+  Object.keys(blindDone).forEach(id => { if (Date.now() - blindDone[id] > 14 * D) delete blindDone[id]; });
+  const k = [ymd(Date.now()), db.items.length, db.eds.length, Object.keys(db.react).length, Object.keys(blindDone).length, (db.settings.muteWords || []).join(), JSON.stringify(db.w.word).length].join('|');
+  if (blindMemo.k === k) return blindMemo.r;   // clusterItems ueber eine Woche ist teuer, renderToday laeuft oft
+  blindMemo = { k, r: [] };
+  return blindMemo.r = blindspots(db.items, db.w, db.topics, { now: Date.now(), shown: Object.assign(shownMap(), blindDone), react: db.react, muted: mutedMap(), muteWords: db.settings.muteWords, days: 7, n: 3 });
+}
+function blindHtml(list) {
+  if (!list.length) return '';
+  return '<div class="glance blind"><h4>Was dir entgeht <small>viele Quellen, aber dein Gelerntes hat es gedrückt</small></h4>' + list.map(x => '<div class="bl">' +
+    (x.it.l ? '<a href="' + esc(x.it.l) + '" target="_blank" rel="noopener"><b style="font-weight:600">' + esc(x.it.t) + '</b></a>' : '<b>' + esc(x.it.t) + '</b>') +
+    '<div class="muted small">in ' + x.n + ' Quellen · ' + esc(ago(x.it.d || x.it.f)) + (x.why.length ? ' · gedrückt von ' + esc(x.why.join(', ')) : '') + '</div>' +
+    '<div class="row" style="margin-top:4px"><button class="small ghost" data-bl="' + x.it.id + '" data-blv="1">👍 doch interessant</button><button class="small ghost" data-bl="' + x.it.id + '" data-blv="0">✕ passt so</button></div></div>').join('') + '</div>';
+}
+function bindBlind(root) {
+  document.querySelectorAll(root + ' [data-bl]').forEach(b => b.onclick = () => {
+    const it = db.items.find(i => i.id === b.dataset.bl); if (!it) return;
+    if (b.dataset.blv === '1') { learn(db.w, it, 1, 0.5); toast('Gemerkt: so etwas darf wieder öfter kommen'); } else toast('Gut, bleibt draußen');
+    blindDone[it.id] = Date.now(); store('morgenblatt.blind.v1', blindDone); saveAll();
+    if ($('s-archive').classList.contains('active')) renderWeek(); else rerenderToday();
+  });
 }
 // ---------------------------------------------------------------------
 // Lesemodus (seit 2.1): Artikeltext gleich nach der Ausgabe vorab holen, dann auch im Funkloch lesbar
@@ -1703,7 +2011,7 @@ function renderTopics() {
       (t.boost && t.boost.length ? '<div class="muted small">Stichworte: ' + esc(t.boost.join(', ')) + '</div>' : '') +
       '<details><summary class="muted small">' + srcs.length + ' Quellen</summary>' + srcs.map(s => {
         const hl = db.health[s.id];
-        return '<label class="src"><input type="checkbox" data-src="' + s.id + '"' + (s.on ? ' checked' : '') + '><span class="grow">' + esc(s.name) + (s.need ? ' <span class="muted small">(gefiltert)</span>' : '') +
+        return '<label class="src"><input type="checkbox" data-src="' + s.id + '"' + (s.on ? ' checked' : '') + '><span class="grow">' + esc(s.name) + (s.need ? ' <span class="muted small">(gefiltert)</span>' : '') + (s.page ? ' <span class="muted small">(Webseite)</span>' : '') +
           (hl && !hl.ok ? '<div class="err">nicht erreichbar: ' + esc(hl.err) + '</div>' : '') + '</span></label>';
       }).join('') + '<div class="row" style="margin-top:6px"><button class="small ghost" data-addsrc="1">+ Quelle (Feed-Adresse)</button>' +
       '<button class="small ghost" data-edit="1">Bearbeiten</button>' + (i > 0 ? '<button class="small ghost" data-up="1">↑</button>' : '') + '</div></details></div>';
@@ -1726,7 +2034,7 @@ function renderTopics() {
     '<div class="small" style="margin-top:8px"><b>Aus deinem Lesen</b> · ' + sigWeek() + ' stille Signale in 7 Tagen</div>' +
     '<div class="muted small">Lesemodus, bis unten gelesen, Original geöffnet, ✨ Kurz und 🔖 zählen wie ein Teil-👍. Was in einer zu Ende gelesenen Ausgabe unbeachtet blieb, zählt leicht dagegen.</div>' +
     '<div class="muted small" style="margin-top:8px">Alles Gelernte verblasst langsam (3 % pro Tag). ✕ vergisst ein Stichwort. Verfolgtes endet nach 10 Tagen ohne Neues.</div>';
-  document.querySelectorAll('#learned [data-unfollow]').forEach(el => el.onclick = () => { db.follow = db.follow.filter(f => f.id !== el.dataset.unfollow); saveAll(); renderTopics(); });
+  document.querySelectorAll('#learned [data-unfollow]').forEach(el => el.onclick = () => { db.follow = db.follow.filter(f => f.id !== el.dataset.unfollow); saveAll(); syncWatch(); renderTopics(); });
   document.querySelectorAll('#learned [data-word]').forEach(el => el.onclick = () => { delete db.w.word[el.dataset.word]; saveAll(); renderTopics(); });
   const s = db.settings;
   $('settings').innerHTML = '<div class="row"><span class="grow">Meldungen pro Ausgabe</span><select id="st-size" style="width:90px">' + [8, 10, 12, 15, 20].map(v => '<option' + (v === s.size ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></div>' +
@@ -1738,6 +2046,10 @@ function renderTopics() {
     '<div class="row" style="margin-top:6px;padding-left:12px"><span class="grow small">Termine: Wirtschaftsdaten, Quartalszahlen</span><input type="checkbox" id="st-cal" style="width:auto"' + (s.cal !== false ? ' checked' : '') + '></div>' +
     '<div class="row" style="margin-top:6px;padding-left:12px"><span class="grow small">Kurse (MSCI World, DAX, Nasdaq, KOSPI, BTC, ETH)</span><input type="checkbox" id="st-q" style="width:auto"' + (s.quotes !== false ? ' checked' : '') + '></div>' +
     '<div class="row" style="margin-top:12px"><span class="grow">Gedächtnis<div class="muted small">Klappt Bekanntes ein, zeigt nur das Neue, führt Doppeltes zusammen, verbindet mit Fundus. Läuft auf dem Gerät.</div></span><input type="checkbox" id="st-mem" style="width:auto"' + (s.memory !== false ? ' checked' : '') + '></div>' +
+    '<div style="margin-top:12px"><span>Stummwörter<div class="muted small">Meldungen mit diesen Wörtern kommen nicht mehr (Titel oder Anriss), mit Komma trennen. Auch über ⋯ an jeder Meldung.</div></span><input id="st-mute" placeholder="z. B. Dschungelcamp, Bachelor" value="' + esc((s.muteWords || []).join(', ')) + '"></div>' +
+    '<div class="row" style="margin-top:12px"><span class="grow">Wächter tagsüber<div class="muted small">Um 10, 13, 16 und 19 Uhr schaut Android in die Schlagzeilen: Neues zu verfolgten Geschichten und Wächter-Wörtern meldet sich, höchstens zweimal am Tag.' + (db.follow.length ? ' Gerade ' + db.follow.length + (db.follow.length === 1 ? ' verfolgte Geschichte' : ' verfolgte Geschichten') + '.' : '') + '</div></span><input type="checkbox" id="st-watch" style="width:auto"' + (s.watch !== false ? ' checked' : '') + '></div>' +
+    '<div style="margin-top:6px;padding-left:12px"><span class="small">Wächter-Wörter (zählen auch in der Ausgabe mehr)</span><input id="st-watchw" placeholder="z. B. Nvidia, Würzburg Baskets" value="' + esc((s.watchWords || []).join(', ')) + '"></div>' +
+    '<div class="row" style="margin-top:12px"><span class="grow">Vorlesen<div class="muted small">' + esc(speakLabel()) + '</div></span></div>' +
     '<div class="row" style="margin-top:12px"><span class="grow">Wochenend-Magazin<div class="muted small">Sa/So weniger Meldungen, mehr zum Lesen und Hören</div></span><input type="checkbox" id="st-mag" style="width:auto"' + (s.weekendMag !== false ? ' checked' : '') + '></div>' +
     '<div class="row" style="margin-top:12px"><span class="grow">Morgenausgabe mit Benachrichtigung<div class="muted small">holt die Feeds vorab, Zeitung ist beim Öffnen fertig</div></span><input type="checkbox" id="st-morn" style="width:auto"' + (s.morning ? ' checked' : '') + '></div>' +
     '<div class="row" style="margin-top:6px"><span class="grow">Uhrzeit</span><input type="time" id="st-mtime" style="width:120px" value="' + String(s.mHour).padStart(2, '0') + ':' + String(s.mMin).padStart(2, '0') + '"></div>' +
@@ -1755,10 +2067,17 @@ function renderTopics() {
   $('st-wx').onchange = e => { s.weather = e.target.checked; saveAll(); };
   $('st-q').onchange = e => { s.quotes = e.target.checked; saveAll(); };
   $('st-mag').onchange = e => { s.weekendMag = e.target.checked; saveAll(); };
+  $('st-mute').onchange = e => { s.muteWords = parseWordList(e.target.value); e.target.value = s.muteWords.join(', '); saveAll(); toast(s.muteWords.length ? s.muteWords.length + ' Stummwörter – gilt ab der nächsten Ausgabe' : 'Keine Stummwörter'); };
+  $('st-watch').onchange = e => { s.watch = e.target.checked; saveAll(); syncWatch(); if (s.watch && bridge && bridge.askNotify) bridge.askNotify(); };
+  $('st-watchw').onchange = e => { s.watchWords = parseWordList(e.target.value); e.target.value = s.watchWords.join(', '); saveAll(); syncWatch(); };
   $('st-morn').onchange = e => { s.morning = e.target.checked; saveAll(); syncMorning(s.morning); };
   $('st-mtime').onchange = e => { const m = /^(\d{1,2}):(\d{2})/.exec(e.target.value); if (!m) return; s.mHour = +m[1]; s.mMin = +m[2]; saveAll(); syncMorning(); };
   if ($('st-nano-dl')) $('st-nano-dl').onclick = () => { bridge.aiDownload(); toast('Gemini Nano wird geladen (über Android, kann dauern)'); };
   $('st-reset').onclick = () => { if (confirm('Alles Gelernte (Daumen, Stichworte, Quellen-Vorlieben) vergessen?')) { db.w = { topic: {}, source: {}, word: {}, decayed: Date.now() }; db.react = {}; saveAll(); renderTopics(); } };
+}
+function speakLabel() {
+  const st = Speak.status();
+  return st === 'bereit' ? 'bereit: „🔊 Vorlesen“ über den Meldungen, Sprachausgabe von Android, offline' : st === 'pruefe' ? 'prüfe Sprachausgabe …' : st === 'keine deutsche Stimme' ? 'keine deutsche Stimme: Android-Einstellungen → Sprachausgabe → Deutsch laden' : st === 'nur in der App' ? 'nur in der App' : 'Sprachausgabe auf diesem Gerät nicht verfügbar';
 }
 function nanoLabel() {
   const st = Nano.status();
@@ -1767,9 +2086,7 @@ function nanoLabel() {
 /** Morgenausgabe an Android melden: an/aus, Uhrzeit, Feed-Adressen (wichtigste Rubriken zuerst). ask = Benachrichtigung erlauben lassen. */
 function syncMorning(ask) {
   if (!bridge || !bridge.setMorning) return;
-  const order = db.topics.filter(t => !t.off).map(t => t.id);
-  const urls = db.sources.filter(x => x.on && order.indexOf(x.topic) >= 0)
-    .sort((a, b) => order.indexOf(a.topic) - order.indexOf(b.topic) || (db.w.source[b.id] || 0) - (db.w.source[a.id] || 0)).map(x => x.url).concat(db.settings.numbers ? numberUrls() : []);
+  const urls = feedUrls().concat(db.settings.numbers ? numberUrls() : []);
   const s = db.settings;
   bridge.setMorning(!!s.morning, s.mHour, s.mMin, JSON.stringify(urls));
   if (ask && s.morning && bridge.askNotify) bridge.askNotify();
@@ -1791,18 +2108,35 @@ function topicDialog(t) {
   $('td-x').onclick = closeModal;
 }
 function addSourceDialog(t) {
-  openModal('<h3>Quelle für „' + esc(t.name) + '“</h3><label class="small muted">Feed-Adresse (RSS oder Atom, https://…)</label><input id="sd-url" placeholder="https://www.beispiel.de/feed/">' +
+  openModal('<h3>Quelle für „' + esc(t.name) + '“</h3><label class="small muted">Feed- oder Webseiten-Adresse (https://…)</label><input id="sd-url" placeholder="https://www.beispiel.de/feed/ oder …/aktuelles">' +
     '<label class="small muted" style="display:block;margin-top:10px">Name</label><input id="sd-name">' +
     '<label class="small muted" style="display:block;margin-top:10px">Nur Meldungen mit diesen Wörtern (optional, Komma)</label><input id="sd-need">' +
     '<div class="muted small" id="sd-msg" style="margin-top:6px"></div><button class="block primary" id="sd-save">Prüfen und hinzufügen</button><button class="block ghost" id="sd-x">Abbrechen</button>');
+  let pageOk = null;   // 2.8: Webseite ohne Feed – erst Vorschau, dann zweiter Tipp
+  $('sd-url').oninput = () => { pageOk = null; $('sd-save').textContent = 'Prüfen und hinzufügen'; };
+  const add = (url, n, extra) => {
+    const need = $('sd-need').value.split(',').map(x => x.trim()).filter(Boolean);
+    db.sources.push(Object.assign({ id: 's' + Date.now().toString(36), name: $('sd-name').value.trim() || new URL(url).hostname.replace(/^www\./, ''), url, topic: t.id, need: need.length ? need : null, on: true }, extra || {}));
+    saveAll(); syncMorning(); syncWatch(); closeModal(); renderTopics(); toast(n + ' Meldungen gefunden – ab der nächsten Ausgabe dabei');
+  };
   $('sd-save').onclick = async () => {
-    const url = $('sd-url').value.trim(); if (!/^https:\/\//.test(url)) { $('sd-msg').textContent = 'Bitte eine https-Adresse.'; return; }
+    let url = $('sd-url').value.trim(); if (!/^https:\/\//.test(url)) { $('sd-msg').textContent = 'Bitte eine https-Adresse.'; return; }
+    if (pageOk && pageOk.url === url) { add(url, pageOk.n, { page: true }); return; }
     $('sd-msg').textContent = 'Prüfe …';
     try {
-      const list = parseFeed(await getText(url)); if (!list || !list.length) throw new Error('kein lesbarer Feed');
-      const need = $('sd-need').value.split(',').map(x => x.trim()).filter(Boolean);
-      db.sources.push({ id: 's' + Date.now().toString(36), name: $('sd-name').value.trim() || new URL(url).hostname.replace(/^www\./, ''), url, topic: t.id, need: need.length ? need : null, on: true });
-      saveAll(); closeModal(); renderTopics(); toast(list.length + ' Meldungen gefunden – ab der nächsten Ausgabe dabei');
+      const txt = await getText(url);
+      let list = parseFeed(txt);
+      if (!list || !list.length) {   // keine Feed-Adresse: bietet die Seite selbst einen Feed an?
+        const f = discoverFeed(txt, url);
+        if (f) { try { const l2 = parseFeed(await getText(f)); if (l2 && l2.length) { $('sd-url').value = f; add(f, l2.length); return; } } catch (e) { } }
+        const pl = parsePage(txt, url);
+        if (pl.length < 3) throw new Error('weder Feed noch erkennbare Meldungen auf der Seite');
+        pageOk = { url, n: pl.length };
+        $('sd-msg').innerHTML = '<b>Kein Feed, aber ' + pl.length + ' Meldungen auf der Seite erkannt</b>, z. B.:<ul style="margin:4px 0 0 0;padding-left:18px">' + pl.slice(0, 4).map(x => '<li>' + esc(x.t) + '</li>').join('') + '</ul>Passt das? Neue Links kommen dann als Meldungen (ohne Datum: ab dem Tag, an dem sie auftauchen).';
+        $('sd-save').textContent = 'Als Webseite hinzufügen';
+        return;
+      }
+      add(url, list.length);
     } catch (e) { $('sd-msg').textContent = 'Geht nicht: ' + e.message; }
   };
   $('sd-x').onclick = closeModal;
@@ -1897,7 +2231,9 @@ function renderWeek() {
     (w.up.length ? '<div class="small" style="margin-top:10px"><b>Gefallen hat dir</b></div><ul class="small">' + w.up.slice(-5).reverse().map(it => '<li>' + (it.l ? '<a href="' + esc(it.l) + '" target="_blank" rel="noopener">' + esc(it.t) + '</a>' : esc(it.t)) + '</li>').join('') + '</ul>' : '<div class="muted small" style="margin-top:8px">Noch keine 👍 diese Woche.</div>') +
     (lw.length ? '<div class="small" style="margin-top:6px"><b>Gelernt:</b> ' + esc(lw.join(', ')) + '</div>' : '') +
     storiesHtml(stories) +
+    (() => { const b = blindNow(); return b.length ? '<div style="margin-top:12px">' + blindHtml(b) + '</div>' : ''; })() +
     '<button class="block ghost small" id="wk-share" style="margin-top:12px">Als Text teilen (z. B. an Claude)</button>';
+  bindBlind('#week');
   $('wk-share').onclick = () => shareText(weekText(w) + (stories.length ? '\n\n' + stories.map(dossierText).join('\n\n') : ''));
   document.querySelectorAll('#week [data-dos]').forEach(b => b.onclick = async () => {
     const st = stories.find(x => x.id === b.dataset.dos); if (!st) return;
@@ -2235,6 +2571,36 @@ window.mbTests = function () {
   t('Nano: NEU', parseNovelty('NEU: Der Kongress lädt Huang vor.').neu, 'Der Kongress lädt Huang vor.');
   t('Nano: ohne Vorsilbe', parseNovelty('Huang muss aussagen.').neu, 'Huang muss aussagen.');
   t('Baskets: Uhrzeit ist kein Ergebnis', basketsLine([{ topic: 'baskets', t: 'Anwurf 20:30 Uhr', d: nb }], nb), null);
+  // 2.8: Stummwoerter, Waechter, Was dir entgeht, 5 W, Hintergrund, Vorlesen
+  t('Stumm: ganzes Wort, Umlaute egal', [muteHit({ t: 'Heute im Dschungelcamp', s: '' }, ['dschungelcamp']), muteHit({ t: 'Bachelorarbeit abgegeben', s: '' }, ['Bachelor']), muteHit({ t: 'X', s: 'Neues von Müller' }, ['Mueller'])].join(), 'dschungelcamp,,Mueller');
+  t('Stumm: Liste bereinigt', parseWordList('Dschungelcamp, bachelor;  dschungelcamp ,x\nHelene  Fischer').join('|'), 'Dschungelcamp|bachelor|Helene Fischer');
+  t('Stumm: fliegt aus der Ausgabe', (() => { const it = [{ id: 'm1', t: 'Dschungelcamp: Wer zieht ein', s: '', src: 's1', topic: 'bayern', d: now - H }, { id: 'm2', t: 'FC Bayern siegt in Mainz', s: '', src: 's2', topic: 'bayern', d: now - H }]; return buildEdition(it, { topic: {}, source: {}, word: {} }, SEED_TOPICS, { now, size: 5, perTopic: 3, maxAgeH: 36, podcastAgeD: 10, surprises: 0, muteWords: ['Dschungelcamp'] }).ids.concat(buildEdition(it, { topic: {}, source: {}, word: {} }, SEED_TOPICS, { now, size: 5, perTopic: 3, maxAgeH: 36, podcastAgeD: 10, surprises: 0, muteWords: ['Dschungelcamp'] }).more).join(); })(), 'm2');
+  const wsp = watchSpecs([{ id: 'f1', t: 'Nvidia-Schmuggel', w: ['nvidia', 'schmuggel', 'china', 'chips'] }], ['Würzburg Baskets', 'x y']);
+  t('Waechter: Regeln', wsp.map(x => x.id + ':' + x.min).join(), 'f1:2,k:wuerzburg baskets:2,k:x y:2');
+  t('Waechter: verfolgte Geschichte trifft', [watchHit('Schmuggel nach China aufgeflogen', wsp[0]), watchHit('Nvidia legt Zahlen vor', wsp[0])].join(), 'true,false');
+  t('Waechter: Wortgruppe am Stueck', [watchHit('Würzburg Baskets gewinnen in Ulm', wsp[1]), watchHit('Baskets aus Würzburg', wsp[1])].join(), 'true,false');
+  t('Waechter-Wort hebt in der Ausgabe', (() => { const it = [{ id: 'w1', t: 'Würzburg Baskets holen Center', s: '', src: 's1', topic: 'baskets', d: now - H }]; const e = buildEdition(it, { topic: {}, source: {}, word: {} }, SEED_TOPICS, { now, size: 5, perTopic: 3, maxAgeH: 36, podcastAgeD: 10, surprises: 0, watchWords: ['Würzburg Baskets'] }); return (e.meta.w1 || { why: [] }).why[0]; })(), 'Wächter: Würzburg Baskets');
+  const djs = ['Dschungelcamp 2027: RTL nennt alle Kandidaten offiziell', 'RTL nennt Kandidaten für Dschungelcamp 2027 offiziell', 'Dschungelcamp 2027: Alle Kandidaten offiziell von RTL genannt']
+    .map((tt, i) => ({ id: 'dj' + i, t: tt, s: '', src: 'q' + i, topic: 'ki', d: now - (i + 2) * H }));
+  const Wdj = { topic: {}, source: {}, word: { dschungelcamp: -1.5 } };
+  t('Was dir entgeht: viele Quellen, vom Gelernten gedrueckt', (() => { const b = blindspots(djs, Wdj, SEED_TOPICS, { now }); return b.length + ' ' + (b[0] && b[0].n) + ' ' + (b[0] && b[0].why.join()); })(), '1 3 „dschungelcamp“ −1,5');
+  t('Was dir entgeht: schon gezeigt zaehlt nicht', blindspots(djs, Wdj, SEED_TOPICS, { now, shown: { dj1: 1 } }).length, 0);
+  t('Was dir entgeht: ohne Gelerntes nichts', blindspots(djs, { topic: {}, source: {}, word: {} }, SEED_TOPICS, { now }).length, 0);
+  t('Was dir entgeht: Stummwort ist Absicht', blindspots(djs, Wdj, SEED_TOPICS, { now, muteWords: ['Dschungelcamp'] }).length, 0);
+  t('5 W: Antwort gelesen', (parseW5('Hier die Antwort:\nWer: Nvidia\n- Was: Strafe in China\n**Wann:** gestern\nWo: unklar\nWarum: Exportregeln') || []).map(x => x.join('=')).join('|'), 'Wer=Nvidia|Was=Strafe in China|Wann=gestern|Wo=unklar|Warum=Exportregeln');
+  t('5 W: zu wenig ist nichts', parseW5('Nvidia hat Ärger.\nWer: Nvidia'), null);
+  t('Hintergrund: fruehere Meldungen, aelteste zuerst, heute nicht', bgItems(uv([0, 1]), [{ id: 'h2', t: 'B', seen: '2026-12-10', v: uv([0, 1], [1, 0.3]) }, { id: 'h1', t: 'A', seen: '2026-12-08', v: uv([0, 1], [1, 0.2]) }, { id: 'h0', t: 'heute', seen: '2026-12-13', v: uv([0, 1]) }, { id: 'x', t: 'X', seen: '2026-12-09', v: uv([5, 1]) }, { id: 'y', t: 'Y', seen: '2026-12-09', v: uv([6, 1]) }, { id: 'z', t: 'Z', seen: '2026-12-09', v: uv([7, 1]) }], 'self', '2026-12-13', 6).map(x => x.m.id).join(), 'h1,h2');
+  t('Vorlesen: Text fuers Ohr', speakClean('🌧 Heute 3 bis 7° · Regen https://x.de/a +++ Eil'), 'Heute 3 bis 7 Grad, Regen Eil');
+  t('Vorlesen: Reihenfolge und Rubriken', speechParts({ date: '2026-12-13', brief: 'Viel los.' }, [{ id: 'a', t: 'Nvidia steigt', s: 'Plus 3 %.', topic: 'boerse' }, { id: 'b', t: 'Bitcoin fällt:', s: '', topic: 'boerse' }, { id: 'c', t: 'Alt', topic: 'ki' }], { topics: SEED_TOPICS, weather: [{ txt: 'Heute 2 bis 5°' }], skip: { c: 1 } }).map(p => p.x).join(' | '),
+    'Morgenblatt für Sonntag, 13. Dezember. | Heute 2 bis 5 Grad. | Heute wichtig. Viel los. | Börse & ETF. Nvidia steigt. Plus 3 %. | Bitcoin fällt. | Das war dein Morgenblatt. Einen guten Tag!');
+  const pg = '<html><head><link rel="alternate" type="application/rss+xml" href="/feed.xml"></head><body><header><a href="/ueber-uns">Über uns und unsere Gemeinde Bergtheim</a></header><nav><a href="/rathaus/buergerservice">Bürgerservice im Rathaus Bergtheim online</a></nav>' +
+    '<main><article><a href="/aktuelles/2026/neue-kita-eroeffnet"><h3>Neue Kita in Bergtheim eröffnet</h3></a><time datetime="2026-12-10T09:00:00+01:00"></time><p>Am Montag hat die neue Kindertagesstätte ihre Türen geöffnet, mit Platz für 60 Kinder.</p></article>' +
+    '<li><a href="https://www.gemeinde.de/aktuelles/gemeinderat-dezember">Gemeinderat beschließt Haushalt für 2027</a></li><li><a href="/aktuelles/gemeinderat-dezember#k">Gemeinderat beschließt Haushalt für 2027</a></li>' +
+    '<a href="/impressum">Impressum der Gemeinde Bergtheim hier</a><a href="https://anders.de/x/artikel">Fremde Seite mit einem langen Titel</a><a href="/aktuelles/kurz">Kurz</a><a href="/files/plan-2027-haushalt.pdf">Haushaltsplan 2027 als PDF zum Download</a></main></body></html>';
+  t('Webseite: Feed selbst angeboten', discoverFeed(pg, 'https://www.gemeinde.de/aktuelles'), 'https://www.gemeinde.de/feed.xml');
+  t('Webseite: Meldungen erkannt (ohne Navigation, Impressum, fremde Seiten, PDF, Doppelte)', parsePage(pg, 'https://www.gemeinde.de/aktuelles').map(x => x.t + (x.d ? ' @' + x.d : '') + (x.s ? ' +s' : '')).join(' | '),
+    'Neue Kita in Bergtheim eröffnet @' + Date.parse('2026-12-10T09:00:00+01:00') + ' +s | Gemeinderat beschließt Haushalt für 2027');
+  t('Webseite: eigener Selektor', parsePage(pg, 'https://www.gemeinde.de/aktuelles', 'li').length, 1);
   const fails = r.filter(x => x.indexOf('FAIL') === 0).length;
   console.log(r.join('\n') + '\n' + (r.length - fails) + '/' + r.length + ' OK');
   return r;
@@ -2257,6 +2623,7 @@ window.mbTests = function () {
 applyTheme();
 // Morgenausgabe: Android kennt Uhrzeit und Feeds; beim ersten Start von 2.0 einmal um Erlaubnis fuer die Benachrichtigung bitten
 syncMorning(!db.settings.askedNotify);
+syncWatch();   // 2.8: verfolgte Geschichten sind evtl. abgelaufen (makeEdition), Waechter-Stand an Android
 if (!db.settings.askedNotify && bridge && bridge.setMorning) { db.settings.askedNotify = true; saveAll(); }
 if (/[?&]debug=1/.test(location.search)) window.mbTests();
 renderToday();

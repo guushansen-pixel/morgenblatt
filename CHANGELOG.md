@@ -1,5 +1,33 @@
 # Changelog
 
+## 2.8 (2026-12-13)
+
+Sechs Ideen aus dem Vergleich mit anderen Nachrichten-Apps, alle auf dem Gerät:
+
+- **Vorlesen** (wie Googles Daily Listen, aber offline): „🔊 Vorlesen“ über den Meldungen liest Begrüßung, Wetter,
+  „Heute wichtig“ und die Meldungen der Ausgabe (Titel + Kurzfassung bzw. Anriss) mit der Android-Sprachausgabe vor,
+  deutsche Offline-Stimme bevorzugt, liest auch bei ausgeschaltetem Bildschirm weiter, Musik wird leiser. Die gerade
+  gelesene Meldung ist umrandet; ⏭ springt weiter. „Nichts Neues“ wird übersprungen. Neu: `MbSpeak.java`.
+- **Stummwörter** (wie Feedlys Mute Filters): Meldungen mit diesen Wörtern im Titel oder Anriss kommen nicht mehr
+  in die Ausgabe. Eingabe unter Themen → Einstellungen oder per Tipp auf ein Wort unter ⋯ an der Meldung.
+- **Wächter tagsüber** (wie Inoreaders Monitoring Feeds): um 10, 13, 16 und 19 Uhr holt Android die Feeds (höchstens 40)
+  und sucht Neues zu verfolgten Geschichten und zu Wächter-Wörtern; höchstens zwei Benachrichtigungen am Tag. Die Treffer
+  stehen oben in der Ausgabe („Wächter“), bis neu geholt wird. Wächter-Wörter heben Meldungen auch in der Ausgabe (+1).
+  Läuft nur, wenn es etwas zu bewachen gibt. Neu: `MbWatch.java`.
+- **Was dir entgeht** (wie Ground News „Blindspot“, nur gegen die eigene Blase): Geschichten der letzten 7 Tage, die
+  mindestens 3 Quellen brachten, die aber nie in deiner Ausgabe standen, weil dein Gelerntes sie um mindestens einen Punkt
+  gedrückt hat, mit dem Grund („gedrückt von „dschungelcamp“ −1,5“). Sonntags in der Ausgabe, immer im Archiv unter
+  „Deine Woche“. „👍 doch interessant“ zählt wie ein halber Daumen, „✕ passt so“ blendet aus.
+- **Erklär-Knöpfe** (wie Particle „5Ws“ und Kagi News „Hintergrund“): ⋯ an der Meldung → „✨ 5 W“ (Gemini Nano beantwortet
+  wer, was, wann, wo, warum aus dem Artikeltext) und „✨ Was bisher geschah“ (frühere Meldungen derselben Sache aus dem
+  Gedächtnis, Nano fasst sie zusammen, nichts dazu erfunden).
+- **Webseiten ohne Feed als Quelle** (wie FreshRSS „Website scraping“): unter Themen → „+ Quelle“ geht jetzt auch eine
+  normale Webseite. Bietet sie selbst einen Feed an, nimmt die App den (z. B. vgem-bergtheim.de → /feed/). Sonst erkennt
+  sie die Meldungen als Links auf Artikel derselben Seite mit richtigem Titel (ohne Navigation, Impressum, PDFs) und zeigt
+  vorher eine Vorschau; an der Baskets-Newsseite wurden so 24 Meldungen erkannt. Was beim ersten Abruf schon da ist, zählt
+  als alt; neue Links kommen ab dem Tag, an dem sie auftauchen. Quelle trägt `page: true` (optional `sel` = CSS-Selektor).
+- 19 neue Selbsttests (141). Build: `MbSpeak`, `MbWatch`, Empfänger `MbWatch`, Sichtbarkeit der Sprachausgabe (`TTS_SERVICE`).
+
 ## 2.7.4 (2026-12-11)
 
 - **Frag deine Zeitung:** nach den echten Gerätewerten aus 2.7.3 (Verge 0,08, „Bilanzen … NVIDIA“ 0,05): Gibt es einen echten Bedeutungs-Treffer (ab 0,07), zählen Ein-Wort-Treffer gar nicht mehr; Wörter helfen nur noch, wenn nach Bedeutung nichts klar passt (z. B. „Neues zu Bitcoin?“) oder zwei Suchwörter in der Schlagzeile stehen. Selbsttest 122 (mit genau diesen Werten).
