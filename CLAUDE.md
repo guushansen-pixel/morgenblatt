@@ -15,6 +15,8 @@ Kein Bundler. Testserver `morgenblatt` aus der Workspace-`.claude/launch.json`
 Der Server hat `/proxy?url=https://…`, der im Browser die native Brücke
 ersetzt (CORS). `?nofetch=1` verhindert den automatischen Abruf beim Start.
 Selbsttest in der Konsole: `mbTests()` muss `0 Fehler` zeigen.
+Ohne Browserfenster: `node tools/selftest.mjs` (Playwright, Zeitzone Europe/Berlin,
+kein Netz). Läuft auch als GitHub Action `.github/workflows/selftest.yml` bei jedem Push.
 
 Nach jedem Test `localStorage.clear()` im Testtab (Schlüssel
 `morgenblatt.*.v1`). Achtung, der Browser-Pane hat mehrere Tabs: erst
