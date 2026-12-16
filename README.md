@@ -46,6 +46,8 @@ Cloud-KI.
 - **Webseiten ohne Feed** (2.8): „+ Quelle“ nimmt auch normale Webseiten; angebotene Feeds werden gefunden, sonst Artikel-Links als Meldungen.
 - **5 W / Was bisher geschah** (2.8): ⋯ an der Meldung, Gemini Nano beantwortet wer/was/wann/wo/warum oder fasst frühere Meldungen aus dem Gedächtnis zusammen.
 - **Lagebilder** (2.9): eine Seite je Geschichte, die dich über Wochen begleitet (Stand, Zeitleiste, offene Fragen). Jeden Morgen ordnet die App neue Meldungen zu und Gemini Nano schreibt nur das Neue hinein; oben in der Ausgabe steht „Lage heute“. Vorschlag nach 3 Tagen, oder ⋯ → „Lagebild anlegen“ bzw. „Geschichte verfolgen“. Übersicht im Archiv.
+- **Bild des Tages** (2.10): Kachel oben in der Ausgabe, abwechselnd das Astronomie-Bild der NASA (APOD, englischer Text, Gemini Nano übersetzt) und das Bild des Tages von Wikimedia Commons (deutsche Beschreibung, Urheber und Lizenz). 👍/👎 am Bild lenkt „abwechselnd“ zur Quelle, die dir gefällt (an 2 von 3 Tagen). Tipp aufs Bild zeigt es groß mit ganzem Text. Einstellung: abwechselnd / NASA / Wikimedia / aus.
+- **Text des Tages** (2.10): am Ende der Ausgabe der eine lange Text (mind. 5 Min Lesezeit) aus den Blogs der Rubrik „Lesestoff“ und den Langtext-Quellen (Lifespan.io, Fight Aging!, Spektrum, Quarks, scinexx), der am besten zu deinen Daumen passt. Blogs zählen dabei für die Rubrik, zu der ihre Stichwörter passen (ein KI-Blogpost bekommt deine KI-Vorliebe). Text liegt schon zum Lesen bereit (📖), englische Texte fasst Gemini Nano in zwei deutschen Sätzen zusammen. Kommt nie zweimal; Bezahl-Beiträge (Substack-Paywall) fallen weg. „Lesestoff“ ist keine Rubrik der Ausgabe: eigene Blogs dort unter Themen hinzufügen.
 
 ### Zahlen-Quellen (2.1, kostenlos, ohne Schlüssel)
 
@@ -57,6 +59,7 @@ Cloud-KI.
 | NBA-Deutsche | site.web.api.espn.com/…/athletes/<id>/gamelog (IDs in `NBA_IDS`) |
 | Baskets | Schlagzeilen der Rubrik mit Spielstand (BBL-API braucht Anmeldung) |
 | Free-TV/Prime heute | raw.githubusercontent.com/guushansen-pixel/stream-kalender/main/data/matches.json |
+| Bild des Tages (2.10) | science.nasa.gov/feed/apod-basic/ (RSS), de.wikipedia.org/api/rest_v1/feed/featured/JJJJ/MM/TT (Feld `image`) |
 - **Bewertung**: Grundwert, plus Rubrik-Gewicht, Quelle, gelernte
   Titelwörter, Stichwort-Treffer der Rubrik und Mehrfach-Quellen, minus Alter
   (Podcasts altern langsamer). Beiwerk wie Rätsel, Galerien und Promi-Klatsch
@@ -109,6 +112,11 @@ diesen Wörtern genommen werden.
 | Überraschung | Quarks | https://www.quarks.de/feed/ | |
 | Überraschung | tagesschau Ausland | https://www.tagesschau.de/ausland/index~rss2.xml | |
 | Überraschung | NASA | https://www.nasa.gov/feed/ | |
+| Lesestoff (2.10) | One Useful Thing (Ethan Mollick) | https://www.oneusefulthing.org/feed | |
+| Lesestoff | Import AI (Jack Clark) | https://importai.substack.com/feed | |
+| Lesestoff | Simon Willison | https://simonwillison.net/atom/entries/ | |
+| Lesestoff | Our World in Data | https://ourworldindata.org/atom.xml | |
+| Lesestoff | Noahpinion (Noah Smith) | https://www.noahpinion.blog/feed | |
 
 Deutsche NBA-Spieler (Filter): Schröder, Franz und Moritz Wagner, Theis,
 Kleber, da Silva, Hukporti, Bonga, Voigtmann.
@@ -121,5 +129,5 @@ Google gehen. X kostet Geld.
 
 ## Daten
 
-`localStorage`, Schlüssel `morgenblatt.{topics,sources,items,editions,weights,reactions,settings,health}.v1`, Lagebilder (2.9) in `morgenblatt.lage.v1`.
+`localStorage`, Schlüssel `morgenblatt.{topics,sources,items,editions,weights,reactions,settings,health}.v1`, Lagebilder (2.9) in `morgenblatt.lage.v1`, Bild des Tages (2.10) in `morgenblatt.potd.v1`, Text des Tages in `morgenblatt.tod.v1`.
 Meldungen werden nach 10 Tagen bzw. ab 2500 Stück aufgeräumt.
