@@ -30,7 +30,7 @@ APK bauen über den Wrapper (Brücke `MbAndroid`, Schalter `-Online`):
 
 ```powershell
 cd "D:\claude code projects\morgenblatt"
-.\build.ps1 -VersionName "2.9" -VersionCode 18 -Release   # signiert -> dist\morgenblatt-<v>.apk
+.\build.ps1 -VersionName "2.10" -VersionCode 19 -Release   # signiert -> dist\morgenblatt-<v>.apk
 ```
 
 Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
@@ -119,6 +119,13 @@ Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
   `lageApply`, `lageFold` (`LAGE_TL` 8), `lageTidy` (`LAGE_REST` 21 Tage, `LAGE_MAX` 8), `lageNew`, `lageLines`, `lageSpeech`.
   Lauf: `lageStep` in `deepen` (Schritt 7) -> `ed.lage` {by, k, todo, neu, still, sug}, `lageNano` nach dem Rendern.
   Browser-Test ohne Bedeutungsmodell: `window.mbDebug.lageT.{create, step, nano}` mit eigenen Vektoren und `MB_FAKE_NANO`.
+- Bild des Tages (2.10): `parseApod` (RSS `APOD_URL`, og:image aus content:encoded, Videos -> null), `parseWikiPotd`
+  (`wikiPotdUrl(Tag)`, Feld `image`), `potdSource` (mix/nasa/wiki, 👍/👎 in `potd.w`), `potdPrompt`/`parsePotdDe` (Nano TITEL/TEXT),
+  `potdText` – alle rein. `fetchPotd` in `refresh` parallel, `potdUrls` fuer den Vorab-Abruf, Speicher `morgenblatt.potd.v1`, Einstellung `potd`.
+- Text des Tages (2.10): Thema `lesen` mit `read: true` (keine Rubrik: `buildEdition` und Claude-Auftrag lassen es aus), dazu `LONG_SRC`.
+  `todCandidates` (rein, Bewertung unter der Rubrik mit den meisten Stichwort-Treffern, `TOD_DAYS` 9), `pickTod` (`TOD_MIN` 5 Min),
+  `readMin`; `textOfDay(ed)` nach dem Rendern holt die Texte der besten 5 (`TOD_PAY` = Paywall), Speicher `morgenblatt.tod.v1`
+  {days, seen}, `todGerman` (Nano). Neue Seed-Themen fuegt `addSeedTopics` in `migrate()` ein. Browser: `mbDebug.potdT`, `mbDebug.tod()`.
 - Adresse (2.5): Seite unter `https://appassets.androidplatform.net/www/` (`AssetHost.java`),
   erster Start über `www/migrate.html` (`MbMigrate.java`) – localStorage hängt an der Adresse.
   Fundus: `MbAndroid.fundusIndex` -> `content://com.daniel.fundus.index/cards`, `openFundus`.
@@ -143,3 +150,4 @@ Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
 11. Frag deine Zeitung (2.7)
 12. Vorlesen, Stummwörter, Wächter tagsüber, Was dir entgeht, 5 W / Was bisher geschah, Webseiten ohne Feed (2.8)
 13. Lagebilder (2.9)
+14. Bild des Tages, Text des Tages (2.10)

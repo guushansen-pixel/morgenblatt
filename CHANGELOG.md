@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.10 (2026-12-16)
+
+**Bild des Tages und Text des Tages.**
+
+- **Bild des Tages** als Kachel oben in der Ausgabe (nach den Zahlen des Morgens): abwechselnd das Astronomie-Bild
+  der NASA (APOD, seit 2025 auf science.nasa.gov, RSS „APOD Basic“) und das Bild des Tages von Wikimedia Commons
+  (über den Wikipedia-Feed, Beschreibung auf Deutsch, mit Urheber und Lizenz). Englische NASA-Texte übersetzt und
+  kürzt Gemini Nano auf dem Gerät, ohne Nano stehen zwei englische Sätze da. Videos werden übersprungen, fällt eine
+  Quelle aus, kommt die andere. 👍/👎 am Bild: wer 2 Punkte vorn liegt, kommt an 2 von 3 Tagen. Tipp aufs Bild zeigt es
+  groß mit dem ganzen Text. Einstellung: abwechselnd / NASA / Wikimedia / aus. Morgens vorab geholt.
+- **Text des Tages** vor „Du bist durch“: der eine lange Text (mind. 5 Min, sonst 3 Min) aus der neuen Rubrik
+  **„Lesestoff“** (One Useful Thing, Import AI, Simon Willison, Our World in Data, Noahpinion; eigene Blogs dort
+  hinzufügen) und den Langtext-Quellen Lifespan.io, Fight Aging!, Spektrum, Quarks und scinexx, der am besten zu
+  deinen Daumen passt (Blogs zählen für die Rubrik, zu der ihre Stichwörter passen; Texte bis 9 Tage, altern langsam).
+  Mit Lesezeit, „weil: …“, 📖 Lesen (Text schon geladen), Daumen, Fundus. Englische Texte fasst Gemini Nano in zwei
+  deutschen Sätzen zusammen. Kommt nie zweimal, nicht aus der heutigen Ausgabe, Bezahl-Beiträge fallen weg.
+- „Lesestoff“ ist keine Rubrik der Ausgabe (kein Nachschlag, nicht im Claude-Auftrag). Neue Seed-Quellen und das neue
+  Thema kommen per Migration (`SEED_VER` 3).
+- X/Twitter bleibt draußen (kein bezahlbarer Zugang). Unverändert: MORGENBLATT-Zeile für Health-OS, Lagebilder.
+- 13 neue Selbsttests (167).
+
 ## 2.9 (2026-12-16)
 
 **Lagebilder**: aus der Zeitung, die jeden Morgen neu anfängt, wird eine, die Geschichten über Wochen versteht.

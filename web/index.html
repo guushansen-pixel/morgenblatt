@@ -84,6 +84,17 @@ details.slim > summary::-webkit-details-marker { display: none; } details.slim[o
 .art .neu { margin: 6px 0; padding: 6px 10px; border-left: 3px solid var(--good); background: var(--chip); border-radius: 0 8px 8px 0; font-size: 14px; }
 .art .view { margin: 6px 0; font-size: 14px; color: var(--muted); }
 .art .fulink { display: inline-block; margin: 4px 0 2px; font-size: 14px; color: var(--warn); text-decoration: none; }
+/* 2.10: Bild des Tages, Text des Tages */
+.potd { background: var(--card); border-radius: 16px; padding: 12px 14px 10px; box-shadow: var(--shadow); margin: 6px 0 8px; }
+.potd h4, .tod h4 { font: 700 11px/1 system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 2px 0 8px; display: flex; justify-content: space-between; }
+.potd h4 small, .tod h4 small { font-weight: 400; letter-spacing: 0; text-transform: none; }
+.potd img { display: block; width: 100%; max-height: 62vh; object-fit: cover; border-radius: 12px; background: var(--chip); cursor: zoom-in; margin-bottom: 8px; }
+.potd b { display: block; font-family: var(--serif); font-size: 17px; margin-bottom: 2px; }
+.potd p { margin: 0 0 4px; font-family: var(--serif); font-size: 15px; line-height: 1.45; }
+.potd .acts { display: flex; gap: 6px; align-items: center; } .potd .acts .sp { flex: 1; }
+.potd .acts button { padding: 4px 10px; font-size: 13px; border-radius: 999px; }
+.potd .cr { max-width: 60%; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.art.tod { background: var(--card); border-radius: 16px; padding: 12px 14px; box-shadow: var(--shadow); margin: 14px 0 8px; border-left: 4px solid var(--warn); }
 /* 2.9: Lagebilder */
 .art .lagelink { color: var(--acc); margin-right: 10px; }
 .glance.lage .lx { padding: 0 0 8px 74px; opacity: .9; } .glance.lage .lsug { padding: 8px 0; border-top: 1px solid var(--line); }
@@ -293,6 +304,7 @@ const SEED_TOPICS = [
   { id: 'nba', name: 'NBA – die Deutschen', boost: NBA_GERMANS },
   { id: 'wuerzburg', name: 'Würzburg & Bergtheim', boost: ['Bergtheim', 'Würzburg', 'Landkreis Würzburg'] },
   { id: 'longevity', name: 'Longevity', boost: ['Longevity', 'Huberman', 'Rhonda Patrick', 'Attia', 'Altern', 'aging', 'lifespan', 'healthspan', 'Senolytic', 'VO2'] },
+  { id: 'lesen', name: 'Lesestoff (Blogs)', read: true, boost: [] },   // 2.10: nur fuer den Text des Tages, keine Rubrik
   { id: 'welt', name: 'Überraschung', surprise: true, boost: [] },
 ];
 const SEED_SOURCES = [
@@ -332,6 +344,12 @@ const SEED_SOURCES = [
   ['quarks', 'Quarks', 'https://www.quarks.de/feed/', 'welt'],
   ['tsausland', 'tagesschau Ausland', 'https://www.tagesschau.de/ausland/index~rss2.xml', 'welt'],
   ['nasa', 'NASA', 'https://www.nasa.gov/feed/', 'welt'],
+  // Lesestoff fuer den Text des Tages (seit 2.10, am 2026-12-16 geprueft): lange Texte, keine Rubrik in der Ausgabe
+  ['oneuseful', 'One Useful Thing (Ethan Mollick)', 'https://www.oneusefulthing.org/feed', 'lesen'],
+  ['importai', 'Import AI (Jack Clark)', 'https://importai.substack.com/feed', 'lesen'],
+  ['willison', 'Simon Willison', 'https://simonwillison.net/atom/entries/', 'lesen'],
+  ['owid', 'Our World in Data', 'https://ourworldindata.org/atom.xml', 'lesen'],
+  ['noahpinion', 'Noahpinion (Noah Smith)', 'https://www.noahpinion.blog/feed', 'lesen'],
 ].map(([id, name, url, topic, need]) => ({ id, name, url, topic, need: need || null, on: true }));
 const DEFAULT_SETTINGS = { size: 12, perTopic: 3, theme: 'auto', maxAgeH: 36, podcastAgeD: 10,
   surprises: 3, morning: true, mHour: 7, mMin: 0,         // seit 2.0
@@ -339,8 +357,9 @@ const DEFAULT_SETTINGS = { size: 12, perTopic: 3, theme: 'auto', maxAgeH: 36, po
   quotes: true, weather: true, weekendMag: true,          // seit 2.3
   cal: true, form: true,                                  // seit 2.4
   memory: true,                                           // seit 2.5: Gedaechtnis (Bedeutungsmodell auf dem Geraet)
-  muteWords: [], watch: true, watchWords: [] };           // seit 2.8: Stummwoerter, Waechter tagsueber
-const SEED_VER = 2;       // 2 = Ueberraschungs-Pool; neue Seed-Quellen kommen per Migration dazu
+  muteWords: [], watch: true, watchWords: [],            // seit 2.8: Stummwoerter, Waechter tagsueber
+  potd: 'mix', tod: true };                               // seit 2.10: Bild des Tages (mix/nasa/wiki/off), Text des Tages
+const SEED_VER = 3;       // 2 = Ueberraschungs-Pool, 3 = Lesestoff (2.10); neue Seed-Quellen und -Themen kommen per Migration dazu
 const PER_SOURCE = 2;     // hoechstens 2 Meldungen einer Quelle je Rubrik (Vielfalt)
 
 const db = {
@@ -580,6 +599,12 @@ function decay(W, now) {
   W.decayed += days * D;
 }
 
+/** Fehlende Seed-Themen einfuegen, vor der Ueberraschung (rein, fuer migrate). */
+function addSeedTopics(topics, seed) {
+  const out = topics.slice();
+  seed.forEach(t => { if (out.some(x => x.id === t.id)) return; const i = out.findIndex(x => x.surprise); out.splice(i < 0 ? out.length : i, 0, clone(t)); });
+  return out;
+}
 /** Ausgabe zusammenstellen (rein). shown = schon in frueheren Ausgaben. -> {ids, more, meta:{id:{why,also}}} */
 function buildEdition(items, W, topics, opt) {
   const now = opt.now, shown = opt.shown || {}, react = opt.react || {};
@@ -595,16 +620,16 @@ function buildEdition(items, W, topics, opt) {
     .filter(x => (W.topic[x.it.topic] || 0) > -2.5).sort((a, b) => b.s - a.s);
   const pick = [], per = {}, perSrc = {};
   const take = x => { pick.push(x); per[x.it.topic] = (per[x.it.topic] || 0) + 1; perSrc[x.it.topic + '|' + x.it.src] = (perSrc[x.it.topic + '|' + x.it.src] || 0) + 1; };
-  const normal = topics.filter(t => !t.surprise && !t.off);
+  const normal = topics.filter(t => !t.surprise && !t.off && !t.read);
   // 1. Je Thema das Beste (Reihenfolge = Themenliste), wenn es ordentlich punktet
   normal.forEach(t => { const x = scored.find(x => x.it.topic === t.id && x.s > 0.5); if (x && pick.length < opt.size) take(x); });
   // 2. Auffuellen nach Punkten, hoechstens perTopic je Thema
-  scored.forEach(x => { if (pick.length >= opt.size || pick.indexOf(x) >= 0) return; const tp = topicById(x.it.topic, topics); if (!tp || tp.surprise || tp.off) return; if ((per[x.it.topic] || 0) < opt.perTopic && (perSrc[x.it.topic + '|' + x.it.src] || 0) < PER_SOURCE) take(x); });
+  scored.forEach(x => { if (pick.length >= opt.size || pick.indexOf(x) >= 0) return; const tp = topicById(x.it.topic, topics); if (!tp || tp.surprise || tp.off || tp.read) return; if ((per[x.it.topic] || 0) < opt.perTopic && (perSrc[x.it.topic + '|' + x.it.src] || 0) < PER_SOURCE) take(x); });
   // 3. Ueberraschungen (Wissen, Welt, Weltraum) gegen die Blase: je aus einer anderen Quelle
   const nSur = opt.surprises == null ? 1 : opt.surprises, surSrc = {};
   let got = 0;
   scored.forEach(x => { if (got >= nSur) return; const tp = topicById(x.it.topic, topics); if (tp && tp.surprise && !tp.off && !surSrc[x.it.src]) { take(x); surSrc[x.it.src] = 1; got++; } });
-  const rest = scored.filter(x => pick.indexOf(x) < 0 && !(topicById(x.it.topic, topics) || {}).surprise).slice(0, 30);
+  const rest = scored.filter(x => pick.indexOf(x) < 0 && !(topicById(x.it.topic, topics) || {}).surprise && !(topicById(x.it.topic, topics) || {}).read).slice(0, 30);
   const meta = {}; pick.concat(rest).forEach(x => {
     meta[x.it.id] = { why: x.why, also: x.also.map(a => a.src), s: Math.round(x.s * 100) / 100 };
     if (x.fol) meta[x.it.id].fol = x.fol;
@@ -717,7 +742,7 @@ function profileText() {
   const tn = id => (topicById(id) || { name: id }).name, sn = id => (db.sources.find(s => s.id === id) || { name: id }).name;
   const lines = ['Erstelle mir eine Ausgabe meiner persönlichen Morgenzeitung „Morgenblatt“ für heute (' + ymd(Date.now()) + ').', '',
     'Themen (in dieser Reihenfolge):'];
-  db.topics.filter(t => !t.off && !t.surprise).forEach(t => lines.push('- ' + t.name + (t.boost && t.boost.length ? ' (Stichworte: ' + t.boost.slice(0, 8).join(', ') + ')' : '') + ' [topic: ' + t.id + ']'));
+  db.topics.filter(t => !t.off && !t.surprise && !t.read).forEach(t => lines.push('- ' + t.name + (t.boost && t.boost.length ? ' (Stichworte: ' + t.boost.slice(0, 8).join(', ') + ')' : '') + ' [topic: ' + t.id + ']'));
   const lt = top(db.w.topic, 5, 1), dt = top(db.w.topic, 3, -1), lw = top(db.w.word, 12, 1), dw = top(db.w.word, 8, -1), ls = top(db.w.source, 5, 1);
   if (lt.length || lw.length || ls.length) lines.push('', 'Mag ich besonders: ' + lt.map(([k]) => tn(k)).concat(lw.map(([k]) => k)).join(', ') + (ls.length ? '; Quellen: ' + ls.map(([k]) => sn(k)).join(', ') : ''));
   if (dt.length || dw.length) lines.push('Eher nicht: ' + dt.map(([k]) => tn(k)).concat(dw.map(([k]) => k)).join(', '));
@@ -1017,6 +1042,198 @@ async function fetchNumbers(usePre) {
   db.nums = { at: now, q, g, w, cal }; store(K.nums, db.nums);
   return db.nums;
 }
+// ---------------------------------------------------------------------
+// 2.10: Bild des Tages (NASA Astronomie-Bild oder Wikimedia Commons) und Text des Tages
+// ---------------------------------------------------------------------
+// APOD: seit 2025 auf science.nasa.gov, RSS "APOD Basic" (30 Tage, ~400 KB). Commons: Bild des Tages aus dem
+// Wikipedia-Feed "featured" (Beschreibung auf Deutsch). Beide ohne Schluessel, am 2026-12-16 geprueft.
+const APOD_URL = 'https://science.nasa.gov/feed/apod-basic/';
+const wikiPotdUrl = day => 'https://de.wikipedia.org/api/rest_v1/feed/featured/' + day.replace(/-/g, '/');
+const POTD_SRC = { nasa: 'NASA · Astronomie-Bild des Tages', wiki: 'Wikimedia Commons · Bild des Tages' };
+let potd = load('morgenblatt.potd.v1', { w: {} });   // {day, src, t, x, img, credit, l, lang, de?:{t,x}, vote?, w:{nasa, wiki}}
+/** Welche Bildquelle heute (rein): fest gewaehlt, sonst abwechselnd; wer per 👍/👎 klar vorn liegt (2 Punkte), kommt an 2 von 3 Tagen. */
+function potdSource(day, pref, w) {
+  if (pref === 'nasa' || pref === 'wiki') return pref;
+  const n = Math.round(Date.parse(day + 'T12:00:00Z') / D), d = ((w || {}).nasa || 0) - ((w || {}).wiki || 0);
+  if (Math.abs(d) >= 2) return n % 3 ? (d > 0 ? 'nasa' : 'wiki') : (d > 0 ? 'wiki' : 'nasa');
+  return n % 2 ? 'nasa' : 'wiki';
+}
+/** Neuestes APOD aus dem RSS (rein bis auf DOMParser): nur Bilder (Videos -> null), Bild in vernuenftiger Groesse. */
+function parseApod(xml) {
+  const doc = new DOMParser().parseFromString(String(xml || ''), 'text/xml');
+  const it = doc.getElementsByTagName('item')[0]; if (!it) return null;
+  const g = k => { const e = it.getElementsByTagName(k)[0]; return e ? e.textContent : ''; };
+  const html = g('content:encoded');
+  let img = (html.match(/property="og:image"\s+content="([^"]+)"/) || [])[1] || '';
+  if (!img) { const hd = g('apod:hdurl').trim(); if (/\.(jpe?g|png|gif|webp)$/i.test(hd)) img = hd.replace('/content/dam/science/', '/dynamicimage/assets/science/'); }
+  if (!img || /<iframe/i.test(html) && !/\.(jpe?g|png|gif|webp)/i.test(img)) return null;
+  img = img.replace(/&#0?38;|&amp;/g, '&').replace(/\?.*$/, '') + (/dynamicimage/.test(img) ? '?w=1200&h=1200&fit=clip' : '');
+  const x = stripHtml(g('apod:explanation') || g('description')).replace(/^\s*Explanation:\s*/i, '').replace(/\s*Tomorrow['’]s picture:.*$/i, '').replace(/\s+([!?.,;:’])/g, '$1').trim();
+  const d = Date.parse(g('pubDate'));
+  return { src: 'nasa', t: stripHtml(g('title')), x, img, credit: stripHtml(g('apod:copyright') || g('apod:credit')), l: g('link').trim(), lang: 'en', d: isNaN(d) ? 0 : d, alt: g('apod:alt').trim() };
+}
+/** Commons-Bild des Tages aus dem Wikipedia-Feed (rein). */
+function parseWikiPotd(j) {
+  const im = j && j.image; if (!im || !im.thumbnail || !im.thumbnail.source) return null;
+  const desc = im.description || {}, x = stripHtml(desc.text || desc.html || '');
+  const name = String(im.title || '').replace(/^(File|Datei):/, '').replace(/\.[a-z0-9]{3,4}$/i, '').replace(/_/g, ' ').replace(/\s*\d+$/, '').trim();
+  return { src: 'wiki', t: name, x, img: im.thumbnail.source.replace(/[?&]utm_[^]*$/, ''), credit: [stripHtml((im.artist || {}).text || (im.artist || {}).html || ''), (im.license || {}).type].filter(Boolean).join(' · '),
+    l: im.file_page || '', lang: desc.lang || 'de', alt: x };
+}
+/** Auftrag an Gemini Nano: englische (oder fremde) Bildbeschreibung als kurzer deutscher Text mit Titel. */
+function potdPrompt(p) {
+  return 'Übersetze ins Deutsche und kürze. Antworte genau in diesem Format:\nTITEL: <deutscher Titel, höchstens 8 Wörter>\nTEXT: <zwei bis drei Sätze, was man sieht und warum es besonders ist>\n' +
+    'Keine Einleitung, nichts erfinden.\n\nTitel: ' + p.t + '\nBeschreibung: ' + String(p.x || '').slice(0, 2200);
+}
+function parsePotdDe(out) {
+  const s = String(out || '').replace(/\*+/g, ''), t = (s.match(/TITEL:\s*(.+)/i) || [])[1], x = (s.match(/TEXT:\s*([\s\S]+)/i) || [])[1];
+  if (!x) return null;
+  return { t: t ? t.trim().replace(/^["„“]|["“”]$/g, '') : '', x: x.replace(/\s+/g, ' ').trim() };
+}
+/** Bild holen (einmal am Tag, gewaehlte Quelle, bei Fehler die andere). */
+async function fetchPotd(usePre) {
+  const pref = db.settings.potd || 'mix'; if (pref === 'off') return null;
+  const day = ymd(Date.now()); if (potd.day === day && potd.img) return potd;
+  const first = potdSource(day, pref, potd.w), order = [first, first === 'nasa' ? 'wiki' : 'nasa'];
+  for (const s of order) {
+    try {
+      const p = s === 'nasa' ? parseApod(await getText(APOD_URL, usePre)) : parseWikiPotd(JSON.parse(await getText(wikiPotdUrl(day), usePre)));
+      if (p && (s !== 'nasa' || !p.d || Date.now() - p.d < 3 * D)) { potd = Object.assign(p, { day, w: potd.w || {} }); store('morgenblatt.potd.v1', potd); return potd; }
+    } catch (e) { }
+  }
+  return null;
+}
+/** Fuer den Vorab-Abruf am Morgen: NASA-RSS und das Commons-Bild des naechsten Morgens. */
+function potdUrls() {
+  if ((db.settings.potd || 'mix') === 'off') return [];
+  const n = new Date(), next = n.getHours() * 60 + n.getMinutes() < db.settings.mHour * 60 + db.settings.mMin ? n.getTime() : n.getTime() + D;
+  return [APOD_URL, wikiPotdUrl(ymd(next))];
+}
+let potdNanoRun = 0;
+async function potdGerman() {
+  if (potdNanoRun || !potd.img || potd.de || potd.lang === 'de' || !Nano.ready()) return;
+  potdNanoRun = 1;
+  try { const de = parsePotdDe(await Nano.prompt(potdPrompt(potd))); if (de) { potd.de = de; store('morgenblatt.potd.v1', potd); rerenderToday(); } } catch (e) { }
+  potdNanoRun = 0;
+}
+function potdText(p) {
+  if (p.de) return { t: p.de.t || p.t, x: p.de.x, nano: 1 };
+  if (p.lang === 'de') return { t: p.src === 'wiki' ? '' : p.t, x: p.x };
+  return { t: p.t, x: twoSentences(p.x), en: 1 };
+}
+function potdHtml() {
+  const pref = db.settings.potd || 'mix';
+  if (pref === 'off' || !potd.img || potd.day !== ymd(Date.now())) return '';
+  const tx = potdText(potd);
+  if (tx.en) potdGerman();
+  return '<div class="potd"><h4>Bild des Tages <small>' + esc(potd.src === 'nasa' ? 'NASA' : 'Wikimedia Commons') + '</small></h4>' +
+    '<img id="potd-img" src="' + esc(potd.img) + '" alt="' + esc(potd.alt || tx.t || '') + '" referrerpolicy="no-referrer" loading="lazy" onerror="this.closest(\'.potd\').remove()">' +
+    (tx.t ? '<b>' + esc(tx.t) + '</b>' : '') + '<p>' + esc(tx.x.length > 330 ? tx.x.slice(0, 320).replace(/\s+\S*$/, '') + ' …' : tx.x) +
+    (tx.en ? ' <small class="muted">(englisch' + (Nano.ready() ? ', Gemini Nano übersetzt …' : '') + ')</small>' : tx.nano ? ' <small class="muted">(Gemini Nano, übersetzt)</small>' : '') + '</p>' +
+    '<div class="acts"><button data-pv="1" class="' + (potd.vote === 1 ? 'on-up' : '') + '" title="mehr Bilder von ' + esc(potd.src === 'nasa' ? 'der NASA' : 'Wikimedia') + '">👍</button><button data-pv="-1" class="' + (potd.vote === -1 ? 'on-down' : '') + '" title="weniger davon">👎</button>' +
+    '<span class="sp"></span><span class="muted small cr">' + esc(potd.credit ? '© ' + potd.credit : '') + '</span></div></div>';
+}
+function bindPotd() {
+  const im = $('potd-img'); if (!im) return;
+  im.onclick = () => {
+    const tx = potdText(potd);
+    openModal('<div class="reader"><h2>' + esc(tx.t || 'Bild des Tages') + '</h2><div class="rmeta">' + esc(POTD_SRC[potd.src]) + (potd.credit ? ' · ' + esc(potd.credit) : '') + '</div>' +
+      '<img src="' + esc(potd.img) + '" alt="" referrerpolicy="no-referrer">' + (tx.nano ? '<p>' + esc(tx.x) + '</p><div class="muted small">Gemini Nano, aus dem englischen Original</div>' : '') +
+      '<div class="rtxt"><p>' + esc(potd.x) + '</p></div>' +
+      (potd.l ? '<button class="block primary" id="pd-web">Bei ' + (potd.src === 'nasa' ? 'der NASA' : 'Wikimedia') + ' öffnen</button>' : '') + '<button class="block ghost" id="pd-x" style="margin-top:8px">Schließen</button></div>');
+    $('modal-sheet').classList.add('rd'); $('modal-sheet').scrollTop = 0;
+    if ($('pd-web')) $('pd-web').onclick = () => { closeModal(); openLink(potd.l); };
+    $('pd-x').onclick = () => closeModal();
+  };
+  document.querySelectorAll('#paper [data-pv]').forEach(b => b.onclick = () => {
+    const v = +b.dataset.pv, w = potd.w = potd.w || {};
+    if (potd.vote) w[potd.src] = (w[potd.src] || 0) - potd.vote;
+    potd.vote = potd.vote === v ? 0 : v; if (potd.vote) w[potd.src] = (w[potd.src] || 0) + v;
+    store('morgenblatt.potd.v1', potd); rerenderToday();
+    if (potd.vote) toast(v > 0 ? 'Gemerkt: mehr Bilder von ' + (potd.src === 'nasa' ? 'der NASA' : 'Wikimedia') : 'Gemerkt: lieber die andere Bildquelle');
+  });
+}
+
+// Text des Tages: aus Blogs (Rubrik "Lesestoff") und Langtext-Quellen der eine Beitrag, der am besten zu deinen
+// Daumen passt und sich wirklich lohnt (mind. TOD_MIN Minuten Lesezeit). Bleibt den ganzen Tag, kommt nie zweimal.
+const LONG_SRC = ['lifespan', 'fightaging', 'spektrum', 'quarks', 'scinexx'];
+const TOD_DAYS = 9, TOD_MIN = 5;
+const TOD_PAY = /class="paywall|is for paid subscribers|only for paid subscribers|Nur für Abonnenten/i;   // Substack & Co.: nur der Anfang frei
+let tod = load('morgenblatt.tod.v1', { days: {}, seen: [] });   // {days: {Tag: {id, min, why, de?}}, seen: [ids]}
+const readMin = txt => Math.max(1, Math.round(String(txt || '').split(/\s+/).filter(Boolean).length / 220));
+/**
+ * Kandidaten (rein): Lesestoff- und Langtext-Quellen der letzten TOD_DAYS Tage, ohne Podcasts, 👎, Stummes und
+ * opt.ex (heute in der Ausgabe, schon mal Text des Tages). Bewertet wie eine Meldung der Rubrik, zu der die meisten
+ * Stichwoerter passen (Blogs gehoeren zu keiner) – so zaehlen deine Daumen fuer KI, Boerse usw. Altern langsam.
+ */
+function todCandidates(items, W, topics, opt) {
+  const now = opt.now, ex = opt.ex || {}, react = opt.react || {};
+  const readT = topics.filter(t => t.read && !t.off).map(t => t.id), normal = topics.filter(t => !t.surprise && !t.read && !t.off);
+  return items.filter(it => !it.pod && it.l && (readT.indexOf(it.topic) >= 0 || LONG_SRC.indexOf(it.src) >= 0) && now - (it.d || it.f) < TOD_DAYS * D &&
+      !ex[it.id] && react[it.id] !== -1 && !(opt.muted || {})[it.src] && !muteHit(it, opt.muteWords))
+    .map(it => {
+      const tx = it.t + ' ' + (it.s || '');
+      let tp = null, hits = 0;
+      normal.forEach(t => { const n = (t.boost || []).filter(k => hasWord(tx, k)).length; if (n > hits || n && n === hits && (W.topic[t.id] || 0) > (W.topic[tp.id] || 0)) { tp = t; hits = n; } });
+      const as = tp ? Object.assign({}, it, { topic: tp.id }) : it, sc = scoreItem(as, W, topics, now, 0), ageH = Math.max(0, (now - (it.d || it.f || now)) / H);
+      const why = (tp ? ['passt zu ' + tp.name] : []).concat(sc.why.filter(w => !/^mag ich/.test(w) || !tp));
+      return { it, s: Math.round((sc.s + ageH / 24 - ageH / 72) * 100) / 100, why };
+    }).sort((a, b) => b.s - a.s);
+}
+/** Auswahl (rein): bester Kandidat mit mind. TOD_MIN Minuten (lange Texte leicht bevorzugt, bis 20 Min), sonst mind. 3 Min, sonst null. mins = {id: Minuten}. */
+function pickTod(cands, mins) {
+  const ok = m => cands.filter(c => (mins[c.it.id] || 0) >= m).map(c => ({ c, v: c.s + 0.5 * Math.min(mins[c.it.id], 20) / 20 })).sort((a, b) => b.v - a.v);
+  const best = ok(TOD_MIN)[0] || ok(3)[0];
+  return best ? { id: best.c.it.id, min: mins[best.c.it.id], why: best.c.why.slice(0, 3) } : null;
+}
+let todRun = 0;
+async function textOfDay(ed) {
+  const day = ymd(Date.now());
+  if (todRun || db.settings.tod === false || !ed || ed.date !== day) return;
+  const cur = tod.days[day];
+  if (cur && (cur.none || db.items.some(i => i.id === cur.id))) { if (cur.id) todGerman(cur); return; }
+  todRun = 1;
+  try {
+    const ex = {}; ed.ids.forEach(id => { ex[id] = 1; }); tod.seen.forEach(id => { ex[id] = 1; });
+    const cands = todCandidates(db.items, db.w, db.topics, { now: Date.now(), ex, react: db.react, muted: mutedMap(), muteWords: db.settings.muteWords }).slice(0, 5), mins = {};
+    await Promise.all(cands.map(async c => {
+      let t = texts[c.it.id];
+      if (!t || !t.x) { try { const h = await getText(c.it.l), x = TOD_PAY.test(h) ? '' : articleText(h, 40000); t = texts[c.it.id] = { at: Date.now(), x: x.length >= 400 ? x : '' }; } catch (e) { t = null; } }
+      if (t && t.x) mins[c.it.id] = readMin(t.x);
+    }));
+    store(K.texts, texts);
+    const p = pickTod(cands, mins);
+    tod.days[day] = p || { none: 1, at: Date.now() };
+    if (p) { tod.seen.push(p.id); tod.seen = tod.seen.slice(-120); }
+    Object.keys(tod.days).forEach(k => { if (Date.parse(k) < Date.now() - 14 * D) delete tod.days[k]; });
+    store('morgenblatt.tod.v1', tod);
+    if (p) rerenderToday();
+  } finally { todRun = 0; }
+  const p = tod.days[day]; if (p && p.id) todGerman(p);
+}
+/** Englischer Text: Gemini Nano sagt in zwei Saetzen auf Deutsch, worum es geht. */
+async function todGerman(p) {
+  if (p.de || p.deFail || !Nano.ready() || todRun) return;
+  const it = db.items.find(i => i.id === p.id), t = texts[p.id]; if (!it || !t || !t.x) return;
+  if (/[äöüß]/i.test(it.t + ' ' + t.x.slice(0, 600)) ) return;   // schon deutsch
+  todRun = 1;
+  try { const out = String(await Nano.prompt('Worum geht es in diesem Text? Antworte in genau zwei kurzen Sätzen auf Deutsch, ohne Einleitung, nichts erfinden.\n\nTitel: ' + it.t + '\n\n' + t.x.slice(0, 2500))).trim(); if (out) p.de = out.replace(/\n+/g, ' '); else p.deFail = 1; }
+  catch (e) { p.deFail = 1; }
+  todRun = 0; store('morgenblatt.tod.v1', tod); rerenderToday();
+}
+function todHtml(ed) {
+  const p = db.settings.tod === false ? null : tod.days[ymd(Date.now())];
+  const it = p && p.id && db.items.find(i => i.id === p.id); if (!it) return '';
+  const r = db.react[it.id];
+  if (!p.de && !p.deFail && Nano.ready()) setTimeout(() => todGerman(p), 50);
+  return '<article class="tod art" data-id="' + it.id + '"><h4>Text des Tages <small>ca. ' + p.min + ' Min Lesezeit</small></h4>' +
+    '<h3>' + (it.l ? '<a href="' + esc(it.l) + '" target="_blank" rel="noopener">' + esc(it.t) + '</a>' : esc(it.t)) + '</h3>' +
+    (p.de ? '<p>' + esc(p.de) + ' <small class="muted">(Gemini Nano)</small></p>' : it.s && it.s !== it.t ? '<p>' + esc(it.s) + '</p>' : '') +
+    '<div class="meta">' + esc(srcName(it)) + ' · ' + ago(it.d || it.f) + '</div>' +
+    (p.why && p.why.length ? '<div class="why">weil: ' + esc(p.why.join(' · ')) + '</div>' : '') +
+    '<div class="acts"><button data-r="1" class="' + (r === 1 ? 'on-up' : '') + '" title="mehr davon">👍</button><button data-r="ok" class="okb' + (r === 'ok' ? ' on-ok' : '') + '" title="passt so">ok</button><button data-r="-1" class="' + (r === -1 ? 'on-down' : '') + '" title="nicht mehr">👎</button>' +
+    '<span class="sp"></span><button data-read="1" class="fu rd-ok" title="Lesen in der App">📖 Lesen</button><button data-fu="1" class="fu" title="In Fundus merken">🔖</button><button data-more="1" title="mehr">⋯</button></div></article>';
+}
 // Tagesform (seit 2.4): Oura-Werte ueber HealthLogs Briefkasten (ab HealthLog 2.5), Kurzanalyse nach Regeln
 let oura = load('morgenblatt.oura.v1', null), ouraAsked = 0;
 function askOura() {
@@ -1125,9 +1342,10 @@ async function refresh(rebuild) {
   st.innerHTML = 'Hole Nachrichten …<div class="bar"><i id="pbar"></i></div>';
   try {
     const usePre = !todayEd();
-    const pNum = db.settings.numbers ? fetchNumbers(usePre).catch(() => null) : null;
+    const pNum = db.settings.numbers ? fetchNumbers(usePre).catch(() => null) : null, pPic = fetchPotd(usePre).catch(() => null);   // 2.10
     const r = await fetchAll((d, n) => { const b = $('pbar'); if (b) b.style.width = Math.round(d / n * 100) + '%'; }, usePre);
     if (pNum) await pNum;
+    await pPic;
     const ed = makeEdition(todayEd() && !rebuild ? 'refresh' : 'fresh');
     syncWatch(); try { if (bridge && bridge.watchClear) bridge.watchClear(); } catch (e) { }   // 2.8: Waechter-Treffer sind jetzt in der Ausgabe
     const nNew = ed.prevAt ? ed.ids.filter(id => { const it = db.items.find(i => i.id === id); return it && it.f > ed.prevAt; }).length : 0;
@@ -1369,7 +1587,8 @@ function newsJson() {
   return JSON.stringify({ at: Date.now(), model: 'multilingual-e5-small', items });
 }
 function publishNews() { if (!bridge || !bridge.publishNews) return; try { bridge.publishNews(newsJson()); } catch (e) { } }
-window.mbDebug = { newsJson: () => newsJson(), db: () => db, edition: m => { const e = makeEdition(m || 'fresh'); renderToday(); return e; }, explain: (id, k) => explain(db.items.find(i => i.id === id), k), tab: n => tab(n), page: (h, u) => ({ feed: discoverFeed(h, u), items: parsePage(h, u).map(x => x.t + ' -> ' + x.l) }), lage: () => lage, lageOpen: id => lageOpen(id), lageFromItem: id => lageFromItem(db.items.find(i => i.id === id)), lageT: { step: (ed, P, ref, d) => lageStep(ed, P, ref, d), nano: (ed, d) => lageNano(ed, d), create: (t, m) => lageCreate(t, m) } };   // Browser-Test (2.8: Ausgabe, Erklaeren, Tabs)
+window.mbDebug = { newsJson: () => newsJson(), db: () => db, edition: m => { const e = makeEdition(m || 'fresh'); renderToday(); return e; }, explain: (id, k) => explain(db.items.find(i => i.id === id), k), tab: n => tab(n), page: (h, u) => ({ feed: discoverFeed(h, u), items: parsePage(h, u).map(x => x.t + ' -> ' + x.l) }), lage: () => lage, lageOpen: id => lageOpen(id), lageFromItem: id => lageFromItem(db.items.find(i => i.id === id)), lageT: { step: (ed, P, ref, d) => lageStep(ed, P, ref, d), nano: (ed, d) => lageNano(ed, d), create: (t, m) => lageCreate(t, m) },
+  potdT: { apod: x => parseApod(x), wiki: j => parseWikiPotd(j), feed: x => parseFeed(x), fetch: () => { potd.day = ''; return fetchPotd(false); } }, tod: () => { delete tod.days[ymd(Date.now())]; return textOfDay(todayEd()).then(() => tod.days[ymd(Date.now())]); } };   // 2.10: Bild/Text des Tages   // Browser-Test (2.8: Ausgabe, Erklaeren, Tabs)
 // ---- Fundus-Inhaltsliste (Fundus 2.13)
 let fundusCards = null;
 function loadFundus() {
@@ -1520,7 +1739,7 @@ function renderToday() {
   const items = edItems(ed);
   let h = '', lastTopic = null, n = 0;
   const secName = it => { const tp = topicById(it.topic) || { name: it.topic }; return tp.surprise ? 'Zum Schluss' : tp.name; };
-  if (!viewEd) { h += watchHitsHtml(); h += numbersHtml(db.nums); askOura(); h += deepHtml(ed); }
+  if (!viewEd) { h += watchHitsHtml(); h += numbersHtml(db.nums); askOura(); h += potdHtml(); h += deepHtml(ed); }   // 2.10: Bild des Tages
   if (!viewEd && ed.by !== 'claude') {
     if (ed.brief) h += '<div class="brief"><h4>Heute wichtig <small>Gemini Nano, auf dem Gerät</small></h4><p>' + esc(ed.brief) + '</p></div>';
     else if (items.length >= 4 && Nano.ready() && !briefFailed[ed.at]) { h += '<div class="brief wait"><h4>Heute wichtig</h4><p>✨ Gemini Nano liest die Ausgabe …</p></div>'; makeBrief(ed, items); }
@@ -1553,7 +1772,7 @@ function renderToday() {
   });
   const left = (ed.more || []).filter(id => ed.ids.indexOf(id) < 0).length;
   if (viewEd || ed.by === 'claude') h += '<div class="end"><b>Das war\'s.</b><div class="muted small" style="margin-top:4px">' + items.length + ' Meldungen</div></div>';
-  else h += doneHtml(ed, items);
+  else h += todHtml(ed) + doneHtml(ed, items);   // 2.10: Text des Tages vor dem Abschluss
   if (!viewEd && ed.by !== 'claude') h += '<div class="row">' + (left ? '<button class="grow ghost" id="btn-more">Nachschlag (' + Math.min(5, left) + ')</button>' : '') + '<button class="grow ghost" id="btn-refresh">Aktualisieren</button></div>' +
     '<button class="block ghost small" id="btn-rebuild" style="margin-top:8px">Andere Auswahl (ohne schon Gezeigtes)</button>';
   if (viewEd) h += '<button class="block ghost" id="btn-back">Zurück zu heute</button>';
@@ -1570,9 +1789,10 @@ function renderToday() {
   document.querySelectorAll('#paper [data-q]').forEach(d => d.onclick = () => { whyOpen.n = whyOpen.n === d.dataset.q ? null : d.dataset.q; const y = window.scrollY; renderToday(); window.scrollTo(0, y); });
   document.querySelectorAll('#paper [data-week]').forEach(a => a.onclick = e => { e.preventDefault(); tab('archive'); });
   watchDone(ed);
-  Speak.show(); bindBlind('#paper'); bindWatchHits(); bindLage('#paper', ed);
+  Speak.show(); bindBlind('#paper'); bindWatchHits(); bindLage('#paper', ed); bindPotd();
   document.querySelectorAll('#paper [data-fucard]').forEach(a => a.onclick = e => { e.preventDefault(); if (bridge && bridge.openFundus) bridge.openFundus(a.dataset.fucard); else toast('Fundus öffnet sich in der App'); });
   if (!viewEd) setTimeout(() => deepen(ed), 400);
+  if (!viewEd && ed.by !== 'claude' && !tod.days[ed.date] && (bridge || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) && !/[?&]nofetch=1/.test(location.search)) setTimeout(() => textOfDay(ed), 1500);   // 2.10
   document.querySelectorAll('#paper [data-jump]').forEach(b => b.onclick = e => { e.preventDefault(); const t = $(b.dataset.jump); if (t) window.scrollTo({ top: t.getBoundingClientRect().top + window.scrollY - 12, behavior: 'smooth' }); });
   document.querySelectorAll('#paper .art').forEach(el => {
     const it = itemById(el.dataset.id, ed); if (!it) return;
@@ -2245,6 +2465,7 @@ let textsRunning = false;
 async function prefetchTexts(ed) {
   if (textsRunning || !ed) return; textsRunning = true;
   const keep = {}; db.eds.slice(-2).forEach(e => e.ids.forEach(id => { keep[id] = 1; }));
+  Object.values(tod.days).forEach(p => { if (p.id) keep[p.id] = 1; });   // 2.10: Text des Tages bleibt lesbar
   Object.keys(texts).forEach(id => { if (!keep[id]) delete texts[id]; });
   const todo = ed.ids.map(id => itemById(id, ed)).filter(it => it && it.l && !it.pod && !texts[it.id]);
   async function worker() {
@@ -2264,7 +2485,7 @@ async function openReader(it) {
     try { const x = articleText(await getText(it.l), 20000); t = texts[it.id] = { at: Date.now(), x: x.length >= 400 ? x : '' }; store(K.texts, texts); } catch (e) { t = null; }
   }
   if (!t || !t.x) { toast('Kein frei lesbarer Text – öffne im Browser'); openLink(it.l); return; }
-  const min = Math.max(1, Math.round(t.x.split(/\s+/).length / 220));
+  const min = readMin(t.x);
   openModal('<div class="reader"><h2>' + esc(it.t) + '</h2><div class="rmeta">' + esc(srcName(it)) + ' · ' + ago(it.d || it.f) + ' · ca. ' + min + ' Min Lesezeit</div>' +
     (it.img ? '<img src="' + esc(it.img) + '" alt="" referrerpolicy="no-referrer" onerror="this.remove()">' : '') +
     (it.sum ? '<div class="sum"><b>Kurzfassung (Gemini Nano)</b>' + esc(it.sum) + '</div>' : '') +
@@ -2368,6 +2589,8 @@ function renderTopics() {
     '<div class="row" style="margin-top:12px"><span class="grow">Wächter tagsüber<div class="muted small">Um 10, 13, 16 und 19 Uhr schaut Android in die Schlagzeilen: Neues zu verfolgten Geschichten und Wächter-Wörtern meldet sich, höchstens zweimal am Tag.' + (db.follow.length ? ' Gerade ' + db.follow.length + (db.follow.length === 1 ? ' verfolgte Geschichte' : ' verfolgte Geschichten') + '.' : '') + '</div></span><input type="checkbox" id="st-watch" style="width:auto"' + (s.watch !== false ? ' checked' : '') + '></div>' +
     '<div style="margin-top:6px;padding-left:12px"><span class="small">Wächter-Wörter (zählen auch in der Ausgabe mehr)</span><input id="st-watchw" placeholder="z. B. Nvidia, Würzburg Baskets" value="' + esc((s.watchWords || []).join(', ')) + '"></div>' +
     '<div class="row" style="margin-top:12px"><span class="grow">Vorlesen<div class="muted small">' + esc(speakLabel()) + '</div></span></div>' +
+    '<div class="row" style="margin-top:12px"><span class="grow">Bild des Tages<div class="muted small">oben in der Ausgabe; 👍/👎 am Bild lenkt „abwechselnd“ zur Quelle, die dir gefällt</div></span><select id="st-potd" style="width:130px">' + [['mix', 'abwechselnd'], ['nasa', 'NASA (Weltraum)'], ['wiki', 'Wikimedia'], ['off', 'aus']].map(([v, l]) => '<option value="' + v + '"' + (v === (s.potd || 'mix') ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></div>' +
+    '<div class="row" style="margin-top:12px"><span class="grow">Text des Tages<div class="muted small">ein langer Text aus deinen Blogs (Thema „Lesestoff“) und Langtext-Quellen, der zu deinen Daumen passt, mit Lesezeit</div></span><input type="checkbox" id="st-tod" style="width:auto"' + (s.tod !== false ? ' checked' : '') + '></div>' +
     '<div class="row" style="margin-top:12px"><span class="grow">Wochenend-Magazin<div class="muted small">Sa/So weniger Meldungen, mehr zum Lesen und Hören</div></span><input type="checkbox" id="st-mag" style="width:auto"' + (s.weekendMag !== false ? ' checked' : '') + '></div>' +
     '<div class="row" style="margin-top:12px"><span class="grow">Morgenausgabe mit Benachrichtigung<div class="muted small">holt die Feeds vorab, Zeitung ist beim Öffnen fertig</div></span><input type="checkbox" id="st-morn" style="width:auto"' + (s.morning ? ' checked' : '') + '></div>' +
     '<div class="row" style="margin-top:6px"><span class="grow">Uhrzeit</span><input type="time" id="st-mtime" style="width:120px" value="' + String(s.mHour).padStart(2, '0') + ':' + String(s.mMin).padStart(2, '0') + '"></div>' +
@@ -2385,6 +2608,8 @@ function renderTopics() {
   $('st-wx').onchange = e => { s.weather = e.target.checked; saveAll(); };
   $('st-q').onchange = e => { s.quotes = e.target.checked; saveAll(); };
   $('st-mag').onchange = e => { s.weekendMag = e.target.checked; saveAll(); };
+  $('st-potd').onchange = e => { s.potd = e.target.value; saveAll(); syncMorning(); if (s.potd !== 'off') { potd.day = ''; fetchPotd(false).then(() => renderToday()).catch(() => {}); } };   // 2.10
+  $('st-tod').onchange = e => { s.tod = e.target.checked; saveAll(); };
   $('st-mute').onchange = e => { s.muteWords = parseWordList(e.target.value); e.target.value = s.muteWords.join(', '); saveAll(); toast(s.muteWords.length ? s.muteWords.length + ' Stummwörter – gilt ab der nächsten Ausgabe' : 'Keine Stummwörter'); };
   $('st-watch').onchange = e => { s.watch = e.target.checked; saveAll(); syncWatch(); if (s.watch && bridge && bridge.askNotify) bridge.askNotify(); };
   $('st-watchw').onchange = e => { s.watchWords = parseWordList(e.target.value); e.target.value = s.watchWords.join(', '); saveAll(); syncWatch(); };
@@ -2404,7 +2629,7 @@ function nanoLabel() {
 /** Morgenausgabe an Android melden: an/aus, Uhrzeit, Feed-Adressen (wichtigste Rubriken zuerst). ask = Benachrichtigung erlauben lassen. */
 function syncMorning(ask) {
   if (!bridge || !bridge.setMorning) return;
-  const urls = feedUrls().concat(db.settings.numbers ? numberUrls() : []);
+  const urls = feedUrls().concat(db.settings.numbers ? numberUrls() : [], potdUrls());
   const s = db.settings;
   bridge.setMorning(!!s.morning, s.mHour, s.mMin, JSON.stringify(urls));
   if (ask && s.morning && bridge.askNotify) bridge.askNotify();
@@ -2940,6 +3165,40 @@ window.mbTests = function () {
   t('Lagebild: Vorschlag ab 3 Tagen, nicht doppelt, nicht abgelehnt', lageCandidates([{ t: 'A', days: 3, mem: [{ id: 'a1' }, { id: 'a2' }] }, { t: 'B', days: 2, mem: [{ id: 'b1' }] }, { t: 'C', days: 4, mem: [{ id: 'c1' }, { id: 'c2' }] }, { t: 'D', days: 3, mem: [{ id: 'd1' }] }], [lg({ ids: ['c1'] })], ['d1'], 3).map(x => x.t).join(), 'A');
   t('Lagebild: Zeilen fuer „Lage heute“, Neues zuerst', lageLines({ by: { a: 'L1', b: 'L2', c: 'L2' }, todo: { L1: ['a'], L2: ['b'] }, neu: { L2: 'X' }, still: {} }, [lg({}), lg({ id: 'L2', t: 'Bayern' })]).map(l => l.id + ':' + (l.neu || (l.still ? 'still' : l.n))).join(), 'L2:X,L1:1');
   t('Vorlesen: Lage nach dem Briefing', speechParts({ date: '2026-12-13', brief: 'Viel los.' }, [], { lage: [{ t: 'Zinsen', neu: 'EZB senkt.' }] }).map(p => p.x).slice(1, 3).join(' | '), 'Heute wichtig. Viel los. | Lage Zinsen: EZB senkt.');
+  // 2.10: Bild des Tages, Text des Tages
+  const apodX = '<rss xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:apod="https://science.nasa.gov/apod/"><channel><item><title>LBN 777: the Baby Eagle Nebula</title>' +
+    '<link>https://science.nasa.gov/image-article/apod-2026-december-16-lbn-777/</link><pubDate>Wed, 16 Dec 2026 05:05:00 +0000</pubDate>' +
+    '<apod:hdurl>https://assets.science.nasa.gov/content/dam/science/cds/apod/apod/2026/december/11499.png</apod:hdurl><apod:copyright><![CDATA[<a href="https://x.com/n">Nicola Bugin</a>]]></apod:copyright>' +
+    '<apod:alt>Clouds of dust.</apod:alt><apod:explanation><![CDATA[<strong>Explanation:</strong> From Baby Eagle to <a href="x">baby stars</a>! It glows.<br><br><strong>Tomorrow&#39;s picture:</strong> Geminids?]]></apod:explanation>' +
+    '<content:encoded><![CDATA[<meta property="og:image" content="https://assets.science.nasa.gov/dynamicimage/assets/science/cds/apod/apod/2026/december/11499.png?w=2042&#038;h=2741&#038;fit=clip">]]></content:encoded></item></channel></rss>';
+  const ap = parseApod(apodX);
+  t('Bild: APOD gelesen', [ap.t, ap.x, ap.credit, ap.img].join(' | '), 'LBN 777: the Baby Eagle Nebula | From Baby Eagle to baby stars! It glows. | Nicola Bugin | https://assets.science.nasa.gov/dynamicimage/assets/science/cds/apod/apod/2026/december/11499.png?w=1200&h=1200&fit=clip');
+  t('Bild: APOD ohne og:image nimmt hdurl, Video ohne Bild -> null', [parseApod(apodX.replace(/<content:encoded>[\s\S]*<\/content:encoded>/, '')).img.indexOf('/dynamicimage/assets/science/cds/') > 0,
+    parseApod(apodX.replace(/<content:encoded>[\s\S]*<\/content:encoded>/, '<content:encoded><![CDATA[<iframe src="https://youtube.com/embed/x"></iframe>]]></content:encoded>').replace(/<apod:hdurl>.*<\/apod:hdurl>/, ''))].join(), 'true,');
+  const wp = parseWikiPotd({ image: { title: 'File:Common tree snake (Dendrelaphis punctulatus) Daintree 4.jpg', thumbnail: { source: 'https://thumb.wikimedia.org/a/960px-B.jpg?utm_source=commons.wikimedia.org&utm_campaign=x' },
+    file_page: 'https://commons.wikimedia.org/wiki/File:B.jpg', artist: { text: 'Charles J. Sharp' }, license: { type: 'CC BY-SA 4.0' }, description: { text: 'Eine Gepunktete Bronzenatter am Daintree River.', lang: 'de' } } });
+  t('Bild: Commons gelesen (deutsch, Lizenz, ohne Zaehl-Parameter)', [wp.img, wp.credit, wp.lang, potdText(wp).x, potdText(wp).t].join(' | '), 'https://thumb.wikimedia.org/a/960px-B.jpg | Charles J. Sharp · CC BY-SA 4.0 | de | Eine Gepunktete Bronzenatter am Daintree River. | ');
+  t('Bild: Commons ohne Bild -> null', parseWikiPotd({ tfa: {} }), null);
+  t('Bild: Quelle abwechselnd, fest, gelernt 2 von 3', [potdSource('2026-12-16', 'mix', {}) !== potdSource('2026-12-17', 'mix', {}), potdSource('2026-12-16', 'wiki', { nasa: 9 }),
+    ['2026-12-16', '2026-12-17', '2026-12-18'].map(d => potdSource(d, 'mix', { nasa: 2 })).filter(x => x === 'nasa').length].join(), 'true,wiki,2');
+  t('Bild: Nano-Uebersetzung gelesen', JSON.stringify(parsePotdDe('**TITEL:** „Der kleine Adler“\nTEXT: Ein Nebel im Stier.\nEr leuchtet im Sternlicht.')), '{"t":"Der kleine Adler","x":"Ein Nebel im Stier. Er leuchtet im Sternlicht."}');
+  t('Bild: ohne Nano englisch gekuerzt', JSON.stringify(potdText({ t: 'Eagle', x: 'One. Two. Three. Four.', lang: 'en' })), '{"t":"Eagle","x":"One. Two.","en":1}');
+  const tdT = SEED_TOPICS, tdW = { topic: { ki: 1 }, source: {}, word: {} }, tdNow = Date.parse('2026-12-16T07:00:00+01:00');
+  const tdI = [
+    { id: 'b1', t: 'The Organizational AI Gap: why companies lag', s: 'Agents and LLM adoption', l: 'https://a/1', src: 'oneuseful', topic: 'lesen', d: tdNow - 5 * D },
+    { id: 'b2', t: 'How to take care of rabbits', s: '', l: 'https://a/2', src: 'noahpinion', topic: 'lesen', d: tdNow - 1 * D },
+    { id: 'b3', t: 'Podcast über KI', l: 'https://a/3', src: 'willison', topic: 'lesen', d: tdNow - D, pod: true },
+    { id: 'b4', t: 'Uralt: KI', l: 'https://a/4', src: 'willison', topic: 'lesen', d: tdNow - 12 * D },
+    { id: 'b5', t: 'Senolytics im Test', s: 'Longevity', l: 'https://a/5', src: 'lifespan', topic: 'longevity', d: tdNow - D },
+    { id: 'n1', t: 'Nvidia mit Rekord, KI-Aktien steigen', l: 'https://a/6', src: 'fnet', topic: 'boerse', d: tdNow - H },
+    { id: 'b6', t: 'Zweimal: KI-Agenten', l: 'https://a/7', src: 'importai', topic: 'lesen', d: tdNow - D }];
+  const tc = todCandidates(tdI, tdW, tdT, { now: tdNow, ex: { b6: 1 } });
+  t('Text des Tages: nur Lesestoff/Langtext, ohne Podcast, Altes, schon Gezeigtes', tc.map(c => c.it.id).sort().join(), 'b1,b2,b5');
+  t('Text des Tages: KI-Daumen zaehlen fuer den Blog', tc[0].it.id + ' ' + tc[0].why[0], 'b1 passt zu KI');
+  t('Text des Tages: Lesestoff ist keine Rubrik', buildEdition(tdI, tdW, tdT, { now: tdNow, size: 12, perTopic: 3, maxAgeH: 36 * 10, podcastAgeD: 10, surprises: 0 }).ids.concat(buildEdition(tdI, tdW, tdT, { now: tdNow, size: 12, perTopic: 3, maxAgeH: 360, podcastAgeD: 10, surprises: 0 }).more).filter(id => /^b[1-46]/.test(id)).join(), '');
+  t('Text des Tages: kurzer Text faellt durch, sonst bester ab 5 Min', [pickTod(tc, { b1: 2, b2: 12, b5: 6 }).id, pickTod(tc, { b1: 9, b2: 12 }).id, pickTod(tc, { b1: 4 }).id, pickTod(tc, { b1: 1 })].join(), 'b5,b1,b1,');
+  t('Text des Tages: Lesezeit', [readMin('wort '.repeat(2200)), readMin('')].join(), '10,1');
+  t('Migration: Lesestoff vor der Ueberraschung, nichts doppelt', addSeedTopics([{ id: 'ki' }, { id: 'welt', surprise: true }], SEED_TOPICS).map(x => x.id).filter(id => ['ki', 'lesen', 'welt'].indexOf(id) >= 0).join() + ' ' + addSeedTopics(SEED_TOPICS, SEED_TOPICS).length, 'ki,lesen,welt ' + SEED_TOPICS.length);
   const fails = r.filter(x => x.indexOf('FAIL') === 0).length;
   console.log(r.join('\n') + '\n' + (r.length - fails) + '/' + r.length + ' OK');
   return r;
@@ -2957,6 +3216,7 @@ window.mbTests = function () {
 (function migrate() {
   if ((db.settings.seedVer || 1) >= SEED_VER) return;
   SEED_SOURCES.forEach(x => { if (!db.sources.some(y => y.id === x.id)) db.sources.push(clone(x)); });
+  db.topics = addSeedTopics(db.topics, SEED_TOPICS);
   db.settings.seedVer = SEED_VER; saveAll();
 })();
 applyTheme();
@@ -2968,7 +3228,7 @@ if (/[?&]debug=1/.test(location.search)) window.mbTests();
 renderToday();
 // Morgens automatisch: noch keine Ausgabe von heute -> holen (ab 4 Uhr)
 if (!todayEd() && new Date().getHours() >= 4 && (bridge || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) && !/[?&]nofetch=1/.test(location.search)) refresh(true);
-else if (todayEd() && (bridge || /^(localhost|127.0.0.1)$/.test(location.hostname))) prefetchTexts(todayEd());   // Lesetexte nachholen (2.1)
+else if (todayEd() && (bridge || /^(localhost|127.0.0.1)$/.test(location.hostname))) { prefetchTexts(todayEd()); if (!/[?&]nofetch=1/.test(location.search) && potd.day !== ymd(Date.now())) fetchPotd(false).then(p => { if (p) rerenderToday(); }); }   // Lesetexte nachholen (2.1), Bild des Tages (2.10)
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !todayEd() && !busy && (bridge || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) refresh(true); });
 })();
 </script>
