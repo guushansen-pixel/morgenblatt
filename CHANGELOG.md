@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.9 (2026-12-16)
+
+**Lagebilder**: aus der Zeitung, die jeden Morgen neu anfängt, wird eine, die Geschichten über Wochen versteht.
+
+- Je Geschichte eine Seite mit **Stand** (höchstens 5 Sätze, Gemini Nano), **Zeitleiste** der Wendepunkte (je Eintrag
+  Tag und Quellen-Links) und **offenen Fragen**. Bleibt, solange die Geschichte lebt, nicht nur 14 Tage wie das Gedächtnis.
+- **Jeden Morgen** nach dem Gedächtnis-Lauf: Meldungen der Ausgabe werden zugeordnet (Bedeutung: Mittel der zwei nächsten
+  der letzten 10 Meldungen des Lagebilds über der Schwelle `LAGE_THR` 0,10; Stichwort-Treffer wie beim Verfolgen als
+  Rückfall), dann schreibt Nano nur das Neue hinein oder sagt „nichts Neues“ (die Meldung klappt dann ein). Über 8
+  Zeitleisten-Einträge werden die ältesten 4 zu einer Zeile „Vorgeschichte“. Ohne Nano: Zeitleiste aus den Schlagzeilen.
+- **„Lage heute“** oben in der Ausgabe, Etikett „🗺 Lage: …“ an der Meldung, Tipp öffnet das Lagebild.
+- **Entstehen**: Vorschlag, wenn eine Geschichte an 3 Tagen in deiner Zeitung stand („Anlegen“ / „Nein danke“, abgelehnte
+  kommen nicht wieder); ⋯ → „Lagebild anlegen“ (holt frühere Meldungen aus dem Gedächtnis dazu); „Geschichte verfolgen“
+  legt auch eins an.
+- **Pflege**: ✕ bzw. ⋯ → „Passt nicht zu diesem Lagebild“ nimmt eine Meldung heraus und hält sie draußen. Nach 3 Wochen
+  ohne Neues ruht ein Lagebild (wacht bei neuer Meldung auf), höchstens 8 aktive. „Beenden“ löscht es.
+- **Anschlüsse**: Vorlesen liest nach „Heute wichtig“ die Lagebilder mit Neuem; das Lagebild selbst lässt sich vorlesen,
+  teilen und an Fundus schicken. „Was bisher geschah“ nimmt bei Lage-Meldungen den Stand des Lagebilds. „Frag deine
+  Zeitung“ bekommt passende Lagebilder als Hintergrund. „Geschichten der Woche“ zeigt nur noch Geschichten ohne Lagebild.
+- Unverändert: MORGENBLATT-Zeile für Health-OS, Meldungsliste für Fundus.
+- 13 neue Selbsttests (154). Schwellen müssen am Gerät mit echten Meldungen nachgeeicht werden.
+
 ## 2.8 (2026-12-13)
 
 Sechs Ideen aus dem Vergleich mit anderen Nachrichten-Apps, alle auf dem Gerät:
