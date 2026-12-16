@@ -30,7 +30,7 @@ APK bauen über den Wrapper (Brücke `MbAndroid`, Schalter `-Online`):
 
 ```powershell
 cd "D:\claude code projects\morgenblatt"
-.\build.ps1 -VersionName "2.8" -VersionCode 17 -Release   # signiert -> dist\morgenblatt-<v>.apk
+.\build.ps1 -VersionName "2.9" -VersionCode 18 -Release   # signiert -> dist\morgenblatt-<v>.apk
 ```
 
 Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
@@ -113,6 +113,12 @@ Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
   Vorlesen `speechParts`/`speakClean` (rein), `Speak`, `MbSpeak.java` (Rueckrufe `mbSpeak`/`mbSpeakStatus`, Browser:
   Web Speech API). Webseiten ohne Feed: `discoverFeed`/`parsePage` (rein, `PAGE_SKIP`), Quelle `page: true` (+ `sel`),
   erster Abruf datiert alles 40 h zurueck. `window.mbDebug.edition()/explain()/tab()/page(html, url)` fuer Browser-Tests. Vorlesen und Waechter nur am Geraet testbar.
+- Lagebilder (2.9): `lage` (`morgenblatt.lage.v1` {list, skip}), je Lagebild {id, t, at, last, state on/rest, x Stand, q Fragen,
+  tl [{d, x, ids, raw?, old?/d2}], ids, m (letzte `LAGE_M` 10 mit gepacktem Vektor `q`), w Stichwoerter, no}. Reine Teile:
+  `lageAssign` (`LAGE_THR` 0,10), `lageCandidates` (`LAGE_DAYS` 3), `lagePrompt`/`parseLage` (NEU/STAND/FRAGEN oder NICHTS),
+  `lageApply`, `lageFold` (`LAGE_TL` 8), `lageTidy` (`LAGE_REST` 21 Tage, `LAGE_MAX` 8), `lageNew`, `lageLines`, `lageSpeech`.
+  Lauf: `lageStep` in `deepen` (Schritt 7) -> `ed.lage` {by, k, todo, neu, still, sug}, `lageNano` nach dem Rendern.
+  Browser-Test ohne Bedeutungsmodell: `window.mbDebug.lageT.{create, step, nano}` mit eigenen Vektoren und `MB_FAKE_NANO`.
 - Adresse (2.5): Seite unter `https://appassets.androidplatform.net/www/` (`AssetHost.java`),
   erster Start über `www/migrate.html` (`MbMigrate.java`) – localStorage hängt an der Adresse.
   Fundus: `MbAndroid.fundusIndex` -> `content://com.daniel.fundus.index/cards`, `openFundus`.
@@ -136,3 +142,4 @@ Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
 10. Wochen-Geschichten aus dem Gedächtnis, Meldungsliste für Fundus (2.6)
 11. Frag deine Zeitung (2.7)
 12. Vorlesen, Stummwörter, Wächter tagsüber, Was dir entgeht, 5 W / Was bisher geschah, Webseiten ohne Feed (2.8)
+13. Lagebilder (2.9)

@@ -45,6 +45,7 @@ Cloud-KI.
 - **Was dir entgeht** (2.8): sonntags und im Archiv Geschichten, die viele Quellen brachten, die dein Gelerntes aber gedrückt hat.
 - **Webseiten ohne Feed** (2.8): „+ Quelle“ nimmt auch normale Webseiten; angebotene Feeds werden gefunden, sonst Artikel-Links als Meldungen.
 - **5 W / Was bisher geschah** (2.8): ⋯ an der Meldung, Gemini Nano beantwortet wer/was/wann/wo/warum oder fasst frühere Meldungen aus dem Gedächtnis zusammen.
+- **Lagebilder** (2.9): eine Seite je Geschichte, die dich über Wochen begleitet (Stand, Zeitleiste, offene Fragen). Jeden Morgen ordnet die App neue Meldungen zu und Gemini Nano schreibt nur das Neue hinein; oben in der Ausgabe steht „Lage heute“. Vorschlag nach 3 Tagen, oder ⋯ → „Lagebild anlegen“ bzw. „Geschichte verfolgen“. Übersicht im Archiv.
 
 ### Zahlen-Quellen (2.1, kostenlos, ohne Schlüssel)
 
@@ -120,5 +121,5 @@ Google gehen. X kostet Geld.
 
 ## Daten
 
-`localStorage`, Schlüssel `morgenblatt.{topics,sources,items,editions,weights,reactions,settings,health}.v1`.
+`localStorage`, Schlüssel `morgenblatt.{topics,sources,items,editions,weights,reactions,settings,health}.v1`, Lagebilder (2.9) in `morgenblatt.lage.v1`.
 Meldungen werden nach 10 Tagen bzw. ab 2500 Stück aufgeräumt.
