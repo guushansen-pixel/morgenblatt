@@ -205,7 +205,7 @@ public class MbWatch extends BroadcastReceiver {
         return x.replaceAll("[^a-z0-9-]+", " ");
     }
 
-    private static String clean(String s) {
+    static String clean(String s) {
         return s.replace("<![CDATA[", "").replace("]]>", "").replaceAll("<[^>]+>", "")
                 .replace("&amp;", "&").replace("&quot;", "\"").replace("&#039;", "'").replace("&#39;", "'")
                 .replace("&lt;", "<").replace("&gt;", ">").replaceAll("^heise\\+\\s*\\|\\s*", "").replaceAll("\\s+", " ").trim();

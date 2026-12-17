@@ -1,5 +1,25 @@
 # Changelog
 
+## 2.11 (2026-12-17)
+
+**Termin-Radar, Feierabend-Ausgabe, Sonntagsausgabe.**
+
+- **Termin-Radar**: sammelt kommende Termine aus den Meldungen deiner Ausgaben (10 Tage) und Lagebilder: Termin-Wort
+  (Wahl, Zinsentscheid, Start/Keynote, Urteil, Gipfel, Quartalszahlen, Frist, Streik, Finale) plus Datum in den nächsten
+  60 Tagen („18. Dezember“, „18.12.“, „December 18“, „am Donnerstag“ ab dem Tag der Meldung, „morgen“). Doppelte aus
+  mehreren Quellen werden zusammengeführt. Karte „Termin-Radar“ in der Ausgabe (heute, morgen, bis 7 Tage), ganze
+  Liste im Archiv, ✕ = kein Termin für mich. Erinnerung am Vortag über die Feierabend-Ausgabe.
+- **Feierabend-Ausgabe**: ab 18 Uhr (einstellbar) oben in der Ausgabe nur, was seit morgens neu zu deinen Lagebildern
+  kam (Bedeutung wie morgens, sonst Stichwörter; höchstens 3 je Lagebild), Gemini Nano schreibt es ins Lagebild, dazu
+  die Termine von morgen. Neuer Android-Wecker `MbEvening.java` (eine Benachrichtigung, nur wenn es etwas gibt).
+  Öffnen nach der Uhrzeit holt sie automatisch, „Neu holen“ ergänzt. Was abends kam, fehlt am nächsten Morgen.
+- **Sonntagsausgabe**: sonntags oben deine Woche in Lagebildern (Wendepunkte der 7 Tage), Lesestoff (Texte des Tages
+  und 👍, Ungelesenes zuerst) und ein Quiz mit 3 Fragen zum Gelesenen (Gemini Nano; ohne Nano Lückentext aus den
+  Schlagzeilen). Ersetzt den Hinweis auf den Wochenrückblick, Kopfzeile „Sonntagsausgabe“.
+- Lagebild-Zeitleiste: kommt am selben Tag noch etwas dazu (Feierabend, Aktualisieren), wird es angehängt statt ersetzt.
+- Unverändert: MORGENBLATT-Zeile für Health-OS.
+- 18 neue Selbsttests (185).
+
 ## 2.10 (2026-12-16)
 
 **Bild des Tages und Text des Tages.**

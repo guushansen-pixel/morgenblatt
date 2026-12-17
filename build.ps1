@@ -61,7 +61,8 @@ $javaDir = Join-Path $appDir ("app\src\main\java\" + $PackageId.Replace('.', '\'
 #     Health-OS-Tagesbericht (seit 2.2; Original in ..health-loggerandroid-src) ----
 # AssetHost + MbMigrate (seit 2.5): Seite unter https://appassets.androidplatform.net (Bedeutungsmodell)
 # MbSpeak + MbWatch (seit 2.8): Vorlesen, Waechter tagsueber
-foreach ($f in 'MbBridge', 'MbMorning', 'MbAi', 'HealthOsBridge', 'AssetHost', 'MbMigrate', 'MbNews', 'MbSpeak', 'MbWatch') {
+# MbEvening (seit 2.11): Feierabend-Ausgabe, Termin-Radar am Vortag
+foreach ($f in 'MbBridge', 'MbMorning', 'MbAi', 'HealthOsBridge', 'AssetHost', 'MbMigrate', 'MbNews', 'MbSpeak', 'MbWatch', 'MbEvening') {
     $src = [System.IO.File]::ReadAllText((Join-Path $ProjectRoot "android-src\$f.java"))
     $src = Replace-Once $src 'package __PACKAGE__;' "package $PackageId;" "package-Platzhalter in $f"
     Write-TextNoBom -Path (Join-Path $javaDir "$f.java") -Content $src
@@ -90,6 +91,13 @@ $manifest = Replace-Once $manifest '</activity>' @'
         </receiver>
         <!-- Seit 2.8: Waechter tagsueber (MbWatch.java) -->
         <receiver android:name=".MbWatch" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <!-- Seit 2.11: Feierabend-Ausgabe und Termin-Radar (MbEvening.java) -->
+        <receiver android:name=".MbEvening" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
