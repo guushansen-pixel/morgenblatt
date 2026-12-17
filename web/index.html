@@ -81,7 +81,7 @@ h2.sec { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color
 .deep { margin: 0 0 12px; padding: 8px 12px; border-radius: 12px; background: var(--chip); color: var(--muted); font-size: 13px; }
 details.slim { margin: 0 0 6px; } details.slim > summary { list-style: none; cursor: pointer; padding: 8px 2px; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); }
 details.slim > summary::-webkit-details-marker { display: none; } details.slim[open] > summary { color: var(--txt); }
-.art .neu { margin: 6px 0; padding: 6px 10px; border-left: 3px solid var(--good); background: var(--chip); border-radius: 0 8px 8px 0; font-size: 14px; }
+.art .neu, #paper > .neu { margin: 6px 0; padding: 6px 10px; border-left: 3px solid var(--good); background: var(--chip); border-radius: 0 8px 8px 0; font-size: 14px; }
 .art .view { margin: 6px 0; font-size: 14px; color: var(--muted); }
 .art .fulink { display: inline-block; margin: 4px 0 2px; font-size: 14px; color: var(--warn); text-decoration: none; }
 /* 2.10: Bild des Tages, Text des Tages */
@@ -96,6 +96,7 @@ details.slim > summary::-webkit-details-marker { display: none; } details.slim[o
 .potd .cr { max-width: 60%; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .art.tod { background: var(--card); border-radius: 16px; padding: 12px 14px; box-shadow: var(--shadow); margin: 14px 0 8px; border-left: 4px solid var(--warn); }
 /* 2.11: Feierabend, Termin-Radar, Sonntagsausgabe */
+.brief.eve { border-left-color: var(--warn); } .weekhint.eveh { border-left: 4px solid var(--warn); }
 .glance.eve { border-left: 4px solid var(--warn); } .glance.eve .lx { padding: 0 0 8px 74px; opacity: .9; } .glance.eve ul { margin: 4px 0 0; padding-left: 16px; }
 .glance h4 small { font-weight: 400; letter-spacing: 0; text-transform: none; }
 .rrow { display: flex; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); font-family: var(--serif); font-size: 15px; line-height: 1.3; } .glance .rrow:first-of-type, #radar .rrow:first-child { border-top: none; }
@@ -161,10 +162,10 @@ html[data-theme="dark"] .tag.cont { background: #1E2C48; color: #9DB8EE; } html[
 .ask ol { padding-left: 18px; margin: 8px 0 0; } .ask li { margin: 6px 0; }
 .wk li { margin: 4px 0; } .wk ul { padding-left: 18px; margin: 6px 0; }
 .wk .big { font-family: var(--serif); font-size: 22px; font-weight: 700; }
-.art .acts button.on-up { background: rgba(46,156,99,0.18); box-shadow: inset 0 0 0 1px var(--good); }
+.art .acts button.on-up, .potd .acts button.on-up { background: rgba(46,156,99,0.18); box-shadow: inset 0 0 0 1px var(--good); }
 .art .acts button.okb { font-weight: 700; font-size: 14px; letter-spacing: .02em; color: var(--muted); }
 .art .acts button.on-ok { background: rgba(120,130,150,0.16); box-shadow: inset 0 0 0 1px var(--muted); color: var(--txt); }
-.art .acts button.on-down { background: rgba(196,69,58,0.14); box-shadow: inset 0 0 0 1px var(--bad); }
+.art .acts button.on-down, .potd .acts button.on-down { background: rgba(196,69,58,0.14); box-shadow: inset 0 0 0 1px var(--bad); }
 .art.down { opacity: .45; }
 .tag { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--on-acc); background: var(--acc); border-radius: 4px; padding: 1px 6px; margin-right: 6px; vertical-align: 2px; }
 .tag.claude { background: #D97757; }
@@ -1348,7 +1349,7 @@ function makeEdition(mode) {
   if (mode === 'other' && r.ids.length < 3) return null;
   db.eds = db.eds.filter(e => !(e.date === t && e.by !== 'claude'));
   const ed = { date: t, at: Date.now(), ids: r.ids, more: r.more, meta: r.meta, by: 'feeds', seen, mag: mag ? 1 : undefined,
-    prevAt: mode === 'refresh' && prev ? prev.at : 0 };
+    prevAt: mode === 'refresh' && prev ? prev.at : 0, first: prev ? prev.first || prev.at : Date.now() };   // 2.11.1: first = erste Ausgabe des Tages (Feierabend)
   db.eds.push(ed); db.eds = db.eds.slice(-60); saveAll();
   return ed;
 }
@@ -1755,6 +1756,7 @@ function renderToday() {
     $('btn-first').onclick = () => refresh(true);
     return;
   }
+  if (!viewEd && ed.eve && eveView !== false && ed.by !== 'claude' && db.settings.evening !== false && ed.date === ymd(Date.now())) { renderEvening(ed); return; }   // 2.11.1
   const items = edItems(ed);
   let h = '', lastTopic = null, n = 0;
   const secName = it => { const tp = topicById(it.topic) || { name: it.topic }; return tp.surprise ? 'Zum Schluss' : tp.name; };
@@ -1812,11 +1814,15 @@ function renderToday() {
   document.querySelectorAll('#paper [data-week]').forEach(a => a.onclick = e => { e.preventDefault(); tab('archive'); });
   watchDone(ed);
   Speak.show(); bindBlind('#paper'); bindWatchHits(); bindLage('#paper', ed); bindPotd(); bindRadar('#paper'); bindSunday();
-  if ($('eve-go')) $('eve-go').onclick = () => evening(true);   // 2.11
+  if ($('eve-go')) $('eve-go').onclick = () => { eveView = true; evening(true); };   // 2.11
+  if ($('eve-show')) $('eve-show').onclick = () => { eveView = true; renderToday(); window.scrollTo(0, 0); };
   document.querySelectorAll('#paper [data-fucard]').forEach(a => a.onclick = e => { e.preventDefault(); if (bridge && bridge.openFundus) bridge.openFundus(a.dataset.fucard); else toast('Fundus öffnet sich in der App'); });
   if (!viewEd) setTimeout(() => deepen(ed), 400);
   if (!viewEd && ed.by !== 'claude' && !tod.days[ed.date] && (bridge || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) && !/[?&]nofetch=1/.test(location.search)) setTimeout(() => textOfDay(ed), 1500);   // 2.10
   document.querySelectorAll('#paper [data-jump]').forEach(b => b.onclick = e => { e.preventDefault(); const t = $(b.dataset.jump); if (t) window.scrollTo({ top: t.getBoundingClientRect().top + window.scrollY - 12, behavior: 'smooth' }); });
+  bindArts(ed);
+}
+function bindArts(ed) {
   document.querySelectorAll('#paper .art').forEach(el => {
     const it = itemById(el.dataset.id, ed); if (!it) return;
     const fu = el.querySelector('[data-fu]'); if (fu) fu.onclick = () => toFundus(it);
@@ -1824,7 +1830,7 @@ function renderToday() {
     const rb = el.querySelector('[data-read]'); if (rb) rb.onclick = () => openReader(it);
     const hl = el.querySelector('h3 a'); if (hl) hl.addEventListener('click', () => signal(it, 'o'));
     el.querySelectorAll('[data-r]').forEach(b => b.onclick = () => react(it, b.dataset.r === 'ok' ? 'ok' : +b.dataset.r, ed));
-    el.querySelector('[data-more]').onclick = () => itemMenu(it, ed);
+    const mo = el.querySelector('[data-more]'); if (mo) mo.onclick = () => itemMenu(it, ed);
   });
 }
 // ---------------------------------------------------------------------
@@ -2512,7 +2518,7 @@ function syncEvening() {
 function eveDue(ed) {
   if (db.settings.evening === false || !ed || ed.by === 'claude' || ed.date !== ymd(Date.now())) return false;
   const at = new Date(); at.setHours(db.settings.eHour || 18, 0, 0, 0);
-  return Date.now() >= at.getTime() && ed.at < at.getTime() && !ed.eve;
+  return Date.now() >= at.getTime() && (ed.first || ed.at) < at.getTime() && !ed.eve;
 }
 let eveBusy = false;
 async function evening(force) {
@@ -2542,31 +2548,52 @@ async function evening(force) {
     const by = eveGroup(asg, P, 3), old = ed.eve, ol = old ? old.lage : {};   // „Neu holen“: das Fruehere bleibt stehen
     const eve = { at: Date.now(), since, ids: old ? old.ids.slice() : [], lage: { by: Object.assign({}, ol.by), k: Object.assign({}, ol.k), todo: clone(ol.todo || {}), neu: Object.assign({}, ol.neu), still: Object.assign({}, ol.still), sug: null } };
     Object.keys(by).forEach(lid => { delete eve.lage.neu[lid]; delete eve.lage.still[lid]; delete eve.lage.todo[lid]; by[lid].forEach(id => { eve.ids.push(id); eve.lage.by[id] = lid; eve.lage.k[id] = asg[id].k; }); });
-    const sel = {}; eve.ids.forEach(id => { sel[id] = asg[id]; });
+    const sel = {}; eve.ids.forEach(id => { if (asg[id]) sel[id] = asg[id]; });
+    // 2.11.1: dazu das Wichtigste seit morgens, damit es eine eigene kleine Ausgabe ist
+    const lids = new Set(Object.keys(eve.lage.by)), oldTop = old ? old.top || [] : [];
+    const tr = buildEdition(cands.filter(it => !lids.has(it.id)), db.w, db.topics, { now: Date.now(), react: db.react, muted: mutedMap(), muteWords: db.settings.muteWords, watchWords: db.settings.watchWords, follow: db.follow,
+      size: Math.max(0, 5 - oldTop.length), perTopic: 1, maxAgeH: 24, podcastAgeD: 1, surprises: 0 });
+    eve.top = oldTop.concat(tr.ids.slice(0, Math.max(0, 5 - oldTop.length))); eve.meta = Object.assign({}, old ? old.meta : {}, tr.meta); eve.n = (old ? old.n || 0 : 0) + cands.length;
+    eve.top.forEach(id => { if (eve.ids.indexOf(id) < 0) eve.ids.push(id); });
     lageTake(eve, eve.lage, sel, P, today);
     ed.eve = eve; saveLage(); saveAll();
     if (ref) { try { await memPut(P.filter(x => sel[x.id] && x.v).map(x => memRec(x.it, today))); } catch (e) { } }
     radarScan(); syncEvening();
     st.textContent = '🌆 Feierabend-Ausgabe ' + hm(eve.at) + ' · ' + cands.length + ' neue Meldungen seit ' + hm(since) + ', ' + (eve.ids.length ? eve.ids.length + ' davon zu deinen Lagebildern' : 'keine zu deinen Lagebildern');
-    busy = false; eveBusy = false; rerenderToday(); window.scrollTo(0, 0);
+    busy = false; eveBusy = false; eveView = true; rerenderToday(); window.scrollTo(0, 0);
     await lageNano(eve, today);
   } catch (e) { st.textContent = 'Feierabend-Ausgabe fehlgeschlagen: ' + e.message; }
   busy = false; eveBusy = false; rerenderToday();
 }
+let eveView = null;   // 2.11.1: null/true = Feierabend-Ausgabe zeigen, sobald es sie gibt; false = Morgenausgabe
 function eveHtml(ed) {
-  if (viewEd || !ed || ed.by === 'claude' || db.settings.evening === false) return '';
-  const eve = ed.eve, today = ymd(Date.now());
-  if (!eve) return eveDue(ed) ? '<div class="glance eve"><h4>Feierabend-Ausgabe</h4><div class="small muted" style="padding-bottom:6px">Was sich seit ' + hm(ed.at) + ' in deinen Lagebildern getan hat, und was morgen ansteht.</div><button class="block small" id="eve-go" style="margin-bottom:8px">🌆 Jetzt holen</button></div>' : '';
-  const lines = lageLines(eve.lage, lage.list, ''), busyN = Nano.ready();
+  if (viewEd || !ed || ed.by === 'claude' || db.settings.evening === false || ed.date !== ymd(Date.now())) return '';
+  if (ed.eve) return '<div class="weekhint eveh"><span class="grow"><b>🌆 Feierabend-Ausgabe ' + hm(ed.eve.at) + '</b><div class="muted small">' + ed.eve.ids.length + ' Meldungen seit heute früh</div></span><button class="small" id="eve-show">Ansehen</button></div>';
+  const at = new Date(); at.setHours(db.settings.eHour || 18, 0, 0, 0);
+  return Date.now() >= at.getTime() ? '<div class="weekhint eveh"><span class="grow"><b>🌆 Feierabend-Ausgabe</b><div class="muted small">Was seit ' + hm(ed.first || ed.at) + ' neu ist, vor allem in deinen Lagebildern, und was morgen ansteht.</div></span><button class="small" id="eve-go">Holen</button></div>' : '';
+}
+/** Die Feierabend-Ausgabe als eigene kleine Ausgabe: Lagebilder mit Neuem, das Wichtigste seit morgens, Termine morgen. */
+function renderEvening(ed) {
+  const eve = ed.eve, today = ymd(Date.now()), lines = lageLines(eve.lage, lage.list, ''), nanoOn = Nano.ready();
+  $('m-ed').textContent = 'Feierabend-Ausgabe ' + hm(eve.at);
   const tm = db.settings.radar === false ? [] : radar.list.filter(e => dayDiff(today, e.d) === 1);
-  const link = id => { const it = itemById(id, eve); return it ? '<li><span class="muted">' + esc(srcName(it)) + ':</span> ' + (it.l ? '<a href="' + esc(it.l) + '" target="_blank" rel="noopener">' + esc(it.t) + '</a>' : esc(it.t)) + '</li>' : ''; };
-  return '<div class="glance eve"><h4>Feierabend-Ausgabe <small>' + hm(eve.at) + '</small></h4>' +
-    (lines.length ? lines.map(l => '<a href="#" data-lage="' + l.id + '"><span>🗺 Lage</span><b class="grow" style="font-weight:600">' + esc(l.t) + '</b></a>' +
-      '<div class="lx small">' + (l.neu ? '<b>neu:</b> ' + esc(l.neu) : l.still ? '<span class="muted">nichts Wesentliches</span>' : busyN ? '<span class="muted">✨ Gemini Nano schreibt fort …</span>' : '') +
-      '<ul class="small">' + Object.keys(eve.lage.by).filter(id => eve.lage.by[id] === l.id).map(link).join('') + '</ul></div>').join('')
-      : '<div class="small muted" style="padding:4px 0 8px">' + (lage.list.some(L => L.state === 'on') ? 'In deinen Lagebildern hat sich seit ' + hm(eve.since) + ' nichts getan.' : 'Noch keine Lagebilder – die Feierabend-Ausgabe zeigt, was sich bei ihnen tut.') + '</div>') +
-    (tm.length ? tm.map(e => radarRow(e, today)).join('') : '') +
-    '<div class="row" style="margin:6px 0 8px"><button class="small ghost grow" id="eve-go">Neu holen</button></div></div>';
+  const top = (eve.top || []).map(id => itemById(id, eve)).filter(Boolean);
+  let h = '<div class="brief eve"><h4>🌆 Feierabend <small>seit ' + hm(eve.since) + '</small></h4><p>' + (eve.n != null ? eve.n + ' neue Meldungen, ' : '') +
+    (lines.length ? lines.length + (lines.length === 1 ? ' Lagebild hat' : ' Lagebilder haben') + ' sich bewegt.' : lage.list.some(L => L.state === 'on') ? 'in deinen Lagebildern ist es ruhig geblieben.' : 'noch keine Lagebilder.') + '</p></div>';
+  lines.forEach(l => {
+    h += '<h2 class="ressort"><a href="#" data-lage="' + l.id + '" style="color:inherit;text-decoration:none">🗺 ' + esc(l.t) + '</a></h2>' +
+      (l.neu ? '<div class="neu"><b>Neu:</b> ' + esc(l.neu) + '</div>' : !l.still && nanoOn ? '<div class="muted small">✨ Gemini Nano schreibt das Lagebild fort …</div>' : '');
+    Object.keys(eve.lage.by).filter(id => eve.lage.by[id] === l.id).map(id => itemById(id, eve)).filter(Boolean).forEach((it, i) => { h += articleHtml(it, eve, false, i === 0); });
+  });
+  if (top.length) { h += '<h2 class="ressort">Seit heute früh</h2>'; top.forEach((it, i) => { h += articleHtml(it, eve, false, i === 0); }); }
+  if (tm.length) h += '<div class="glance radar" style="margin-top:14px"><h4>Morgen <small>Termin-Radar</small></h4>' + tm.map(e => radarRow(e, today)).join('') + '</div>';
+  if (!lines.length && !top.length && !tm.length) h += '<div class="empty">Seit heute früh ist nichts dazugekommen, das sich lohnt.</div>';
+  h += '<div class="done"><div class="big">Schönen Feierabend.</div><div class="muted small" style="margin-top:4px">Was du hier gesehen hast, kommt morgen früh nicht noch einmal.</div></div>' +
+    '<div class="row"><button class="grow ghost" id="eve-go">Neu holen</button><button class="grow ghost" id="eve-morning">Zur Morgenausgabe</button></div>';
+  $('paper').innerHTML = h;
+  $('eve-go').onclick = () => evening(true);
+  $('eve-morning').onclick = () => { eveView = false; renderToday(); window.scrollTo(0, 0); };
+  bindLage('#paper', ed); bindRadar('#paper'); bindArts(eve);
 }
 
 // ---- Sonntagsausgabe: deine Woche in Lagebildern, Lesestoff und ein kleines Quiz zum Gelesenen

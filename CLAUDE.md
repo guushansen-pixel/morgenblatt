@@ -30,7 +30,7 @@ APK bauen über den Wrapper (Brücke `MbAndroid`, Schalter `-Online`):
 
 ```powershell
 cd "D:\claude code projects\morgenblatt"
-.\build.ps1 -VersionName "2.11" -VersionCode 20 -Release   # signiert -> dist\morgenblatt-<v>.apk
+.\build.ps1 -VersionName "2.11.1" -VersionCode 21 -Release   # signiert -> dist\morgenblatt-<v>.apk
 ```
 
 Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
@@ -128,7 +128,7 @@ Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
   {days, seen}, `todGerman` (Nano). Neue Seed-Themen fuegt `addSeedTopics` in `migrate()` ein. Browser: `mbDebug.potdT`, `mbDebug.tod()`.
 - Termin-Radar (2.11): `radarDates`/`radarFind`/`radarMerge`/`radarDay` (rein, `RADAR_KW`, `RADAR_DAYS` 60), `radarScan` nach
   `makeEdition`, Speicher `morgenblatt.radar.v1` {list, no}. Feierabend (2.11): `eveCands`/`eveGroup`/`eveSpecs`/`eveKnown` (rein),
-  `evening(force)` -> `ed.eve` {at, since, ids, lage}, Zuordnung ueber `lageTake` (aus `lageStep` geloest) + `lageNano`; `syncEvening` ->
+  `evening(force)` -> `ed.eve` {at, since, ids, lage, top, meta, n}, eigene Ansicht `renderEvening` (`eveView`), `ed.first`, Zuordnung ueber `lageTake` (aus `lageStep` geloest) + `lageNano`; `syncEvening` ->
   `MbAndroid.setEvening` -> `MbEvening.java` (Wecker `eHour`, Regeln/Faltung wie MbWatch, Termine morgen). Sonntag (2.11):
   `sundayLagen`/`sundayReads`/`quizItems`/`clozeTok`/`numAlts`/`quizCloze`/`parseQuiz` (rein), `morgenblatt.sunday.v1`.
   Browser: `mbDebug.eve()`, `mbDebug.radar()`, `mbDebug.sunday()`. Benachrichtigung nur am Geraet testbar.
