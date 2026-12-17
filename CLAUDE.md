@@ -30,7 +30,7 @@ APK bauen über den Wrapper (Brücke `MbAndroid`, Schalter `-Online`):
 
 ```powershell
 cd "D:\claude code projects\morgenblatt"
-.\build.ps1 -VersionName "2.10" -VersionCode 19 -Release   # signiert -> dist\morgenblatt-<v>.apk
+.\build.ps1 -VersionName "2.11" -VersionCode 20 -Release   # signiert -> dist\morgenblatt-<v>.apk
 ```
 
 Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
@@ -126,6 +126,12 @@ Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
   `todCandidates` (rein, Bewertung unter der Rubrik mit den meisten Stichwort-Treffern, `TOD_DAYS` 9), `pickTod` (`TOD_MIN` 5 Min),
   `readMin`; `textOfDay(ed)` nach dem Rendern holt die Texte der besten 5 (`TOD_PAY` = Paywall), Speicher `morgenblatt.tod.v1`
   {days, seen}, `todGerman` (Nano). Neue Seed-Themen fuegt `addSeedTopics` in `migrate()` ein. Browser: `mbDebug.potdT`, `mbDebug.tod()`.
+- Termin-Radar (2.11): `radarDates`/`radarFind`/`radarMerge`/`radarDay` (rein, `RADAR_KW`, `RADAR_DAYS` 60), `radarScan` nach
+  `makeEdition`, Speicher `morgenblatt.radar.v1` {list, no}. Feierabend (2.11): `eveCands`/`eveGroup`/`eveSpecs`/`eveKnown` (rein),
+  `evening(force)` -> `ed.eve` {at, since, ids, lage}, Zuordnung ueber `lageTake` (aus `lageStep` geloest) + `lageNano`; `syncEvening` ->
+  `MbAndroid.setEvening` -> `MbEvening.java` (Wecker `eHour`, Regeln/Faltung wie MbWatch, Termine morgen). Sonntag (2.11):
+  `sundayLagen`/`sundayReads`/`quizItems`/`clozeTok`/`numAlts`/`quizCloze`/`parseQuiz` (rein), `morgenblatt.sunday.v1`.
+  Browser: `mbDebug.eve()`, `mbDebug.radar()`, `mbDebug.sunday()`. Benachrichtigung nur am Geraet testbar.
 - Adresse (2.5): Seite unter `https://appassets.androidplatform.net/www/` (`AssetHost.java`),
   erster Start über `www/migrate.html` (`MbMigrate.java`) – localStorage hängt an der Adresse.
   Fundus: `MbAndroid.fundusIndex` -> `content://com.daniel.fundus.index/cards`, `openFundus`.
@@ -151,3 +157,4 @@ Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
 12. Vorlesen, Stummwörter, Wächter tagsüber, Was dir entgeht, 5 W / Was bisher geschah, Webseiten ohne Feed (2.8)
 13. Lagebilder (2.9)
 14. Bild des Tages, Text des Tages (2.10)
+15. Termin-Radar, Feierabend-Ausgabe, Sonntagsausgabe (2.11)

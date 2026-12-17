@@ -46,6 +46,8 @@ import java.util.regex.Pattern;
  *   Android-Sprachausgabe (seit 2.8, siehe MbSpeak.java).
  * setWatch(on, specsJson, urlsJson) / watchHits() / watchClear(): Waechter
  *   tagsueber (seit 2.8, siehe MbWatch.java).
+ * setEvening(on, h, m, specsJson, knownJson, urlsJson, radarJson): Feierabend-Ausgabe
+ *   und Termin-Radar am Vortag (seit 2.11, siehe MbEvening.java).
  */
 public class MbBridge {
     static final int MAX_BYTES = 5 * 1024 * 1024;
@@ -66,6 +68,7 @@ public class MbBridge {
         // Alarme gehen bei App-Updates verloren: bei jedem Start neu planen.
         MbMorning.reschedule(a);
         MbWatch.reschedule(a);
+        MbEvening.reschedule(a);
     }
 
     // ---- Abruf ------------------------------------------------------------
@@ -328,6 +331,19 @@ public class MbBridge {
 
     @JavascriptInterface
     public void watchClear() { MbWatch.clearHits(activity); }
+
+    // ---- Feierabend-Ausgabe und Termin-Radar (MbEvening, seit 2.11) ----------
+
+    /** Uhrzeit, Regeln (wie watchSpecs), schon bekannte Titel, Feed-Adressen, Termine [{d, t}]; on=false plant nichts. */
+    @JavascriptInterface
+    public void setEvening(final boolean on, final int hour, final int minute, final String specsJson, final String knownJson, final String urlsJson, final String radarJson) {
+        String specs = "[]", known = "[]", urls = "[]", radar = "[]";
+        try { specs = new JSONArray(specsJson == null ? "[]" : specsJson).toString(); } catch (Exception ignored) { }
+        try { known = new JSONArray(knownJson == null ? "[]" : knownJson).toString(); } catch (Exception ignored) { }
+        try { urls = new JSONArray(urlsJson == null ? "[]" : urlsJson).toString(); } catch (Exception ignored) { }
+        try { radar = new JSONArray(radarJson == null ? "[]" : radarJson).toString(); } catch (Exception ignored) { }
+        MbEvening.configure(activity, on, hour, minute, specs, known, urls, radar);
+    }
 
     // ---- intern -------------------------------------------------------------
 

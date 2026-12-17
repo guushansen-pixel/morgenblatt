@@ -95,6 +95,20 @@ details.slim > summary::-webkit-details-marker { display: none; } details.slim[o
 .potd .acts button { padding: 4px 10px; font-size: 13px; border-radius: 999px; }
 .potd .cr { max-width: 60%; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .art.tod { background: var(--card); border-radius: 16px; padding: 12px 14px; box-shadow: var(--shadow); margin: 14px 0 8px; border-left: 4px solid var(--warn); }
+/* 2.11: Feierabend, Termin-Radar, Sonntagsausgabe */
+.glance.eve { border-left: 4px solid var(--warn); } .glance.eve .lx { padding: 0 0 8px 74px; opacity: .9; } .glance.eve ul { margin: 4px 0 0; padding-left: 16px; }
+.glance h4 small { font-weight: 400; letter-spacing: 0; text-transform: none; }
+.rrow { display: flex; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); font-family: var(--serif); font-size: 15px; line-height: 1.3; } .glance .rrow:first-of-type, #radar .rrow:first-child { border-top: none; }
+.rrow .rd { flex: 0 0 64px; font: 700 10px/1.7 system-ui, sans-serif; letter-spacing: .05em; text-transform: uppercase; color: var(--acc); }
+.rrow a, .rrow .rt { flex: 1; color: inherit; text-decoration: none; } .rrow a.x { flex: 0 0 auto; color: var(--muted); }
+.glance .rrow a { display: block; padding: 0; border: none; font-size: inherit; } .glance.eve li a { display: inline; padding: 0; border: none; font-size: inherit; }
+.sunday { background: var(--card); border-radius: 16px; padding: 12px 14px; box-shadow: var(--shadow); margin: 6px 0 8px; border-left: 4px solid var(--good); }
+.sunday h4 { font: 700 11px/1 system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 2px 0 6px; display: flex; justify-content: space-between; } .sunday h4 small { font-weight: 400; letter-spacing: 0; text-transform: none; }
+.sunday h5 { font-family: var(--serif); font-size: 16px; margin: 14px 0 4px; } .sunday h5 small { font: 400 12px system-ui, sans-serif; }
+.sunday .sl { padding: 6px 0; border-top: 1px solid var(--line); } .sunday .sl:first-of-type { border-top: none; } .sunday .sl a { color: inherit; text-decoration: none; font-family: var(--serif); }
+.sunday ol, .sunday ul { margin: 4px 0; padding-left: 18px; } .sunday li { margin: 3px 0; }
+.qz { padding: 8px 0; border-top: 1px solid var(--line); } .qz .qq { font-family: var(--serif); font-size: 15px; line-height: 1.35; margin-bottom: 6px; }
+.qz .qo { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; } .qz button.ok { background: var(--good); color: #fff; } .qz button.bad { background: var(--bad); color: #fff; }
 /* 2.9: Lagebilder */
 .art .lagelink { color: var(--acc); margin-right: 10px; }
 .glance.lage .lx { padding: 0 0 8px 74px; opacity: .9; } .glance.lage .lsug { padding: 8px 0; border-top: 1px solid var(--line); }
@@ -227,6 +241,8 @@ nav#tabs button.on { color: var(--acc); font-weight: 700; background: var(--chip
   </div>
   <h2 class="sec">Lagebilder</h2>
   <div class="card" id="lagen"></div>
+  <h2 class="sec">Termin-Radar</h2>
+  <div class="card" id="radar"></div>
   <h2 class="sec">Deine Woche</h2>
   <div class="card wk" id="week"></div>
   <h2 class="sec">Frühere Ausgaben</h2>
@@ -358,7 +374,8 @@ const DEFAULT_SETTINGS = { size: 12, perTopic: 3, theme: 'auto', maxAgeH: 36, po
   cal: true, form: true,                                  // seit 2.4
   memory: true,                                           // seit 2.5: Gedaechtnis (Bedeutungsmodell auf dem Geraet)
   muteWords: [], watch: true, watchWords: [],            // seit 2.8: Stummwoerter, Waechter tagsueber
-  potd: 'mix', tod: true };                               // seit 2.10: Bild des Tages (mix/nasa/wiki/off), Text des Tages
+  potd: 'mix', tod: true,                                 // seit 2.10: Bild des Tages (mix/nasa/wiki/off), Text des Tages
+  sunday: true, evening: true, eHour: 18, radar: true };  // seit 2.11: Sonntagsausgabe, Feierabend-Ausgabe, Termin-Radar
 const SEED_VER = 3;       // 2 = Ueberraschungs-Pool, 3 = Lesestoff (2.10); neue Seed-Quellen und -Themen kommen per Migration dazu
 const PER_SOURCE = 2;     // hoechstens 2 Meldungen einer Quelle je Rubrik (Vielfalt)
 
@@ -1300,7 +1317,7 @@ function numbersHtml(n) {
 // ---------------------------------------------------------------------
 /** Ueberraschungen: Einstellung (Standard 3) plus/minus das, was die Daumen dort gelernt haben (0..5). */
 function surpriseCount() { const sp = db.topics.find(t => t.surprise); return clamp((db.settings.surprises == null ? 3 : db.settings.surprises) + Math.round(sp ? db.w.topic[sp.id] || 0 : 0), 0, 5); }
-function shownMap(exceptDate) { const m = {}; db.eds.forEach(e => { if (e.date !== exceptDate) e.ids.forEach(id => { m[id] = 1; }); }); return m; }
+function shownMap(exceptDate) { const m = {}; db.eds.forEach(e => { if (e.date !== exceptDate) e.ids.forEach(id => { m[id] = 1; }); ((e.eve || {}).ids || []).forEach(id => { m[id] = 1; }); }); return m; }   // 2.11: auch Feierabend
 function mutedMap() { const m = {}; db.sources.forEach(s => { if (!s.on) m[s.id] = 1; }); return m; }
 function todayEd() { const t = ymd(Date.now()); return db.eds.filter(e => e.date === t && e.by !== 'claude').pop(); }
 let edMeta = {};
@@ -1347,6 +1364,7 @@ async function refresh(rebuild) {
     if (pNum) await pNum;
     await pPic;
     const ed = makeEdition(todayEd() && !rebuild ? 'refresh' : 'fresh');
+    radarScan(); syncEvening();   // 2.11
     syncWatch(); try { if (bridge && bridge.watchClear) bridge.watchClear(); } catch (e) { }   // 2.8: Waechter-Treffer sind jetzt in der Ausgabe
     const nNew = ed.prevAt ? ed.ids.filter(id => { const it = db.items.find(i => i.id === id); return it && it.f > ed.prevAt; }).length : 0;
     st.textContent = r.ok + ' von ' + r.total + ' Quellen erreicht · ' +
@@ -1588,7 +1606,8 @@ function newsJson() {
 }
 function publishNews() { if (!bridge || !bridge.publishNews) return; try { bridge.publishNews(newsJson()); } catch (e) { } }
 window.mbDebug = { newsJson: () => newsJson(), db: () => db, edition: m => { const e = makeEdition(m || 'fresh'); renderToday(); return e; }, explain: (id, k) => explain(db.items.find(i => i.id === id), k), tab: n => tab(n), page: (h, u) => ({ feed: discoverFeed(h, u), items: parsePage(h, u).map(x => x.t + ' -> ' + x.l) }), lage: () => lage, lageOpen: id => lageOpen(id), lageFromItem: id => lageFromItem(db.items.find(i => i.id === id)), lageT: { step: (ed, P, ref, d) => lageStep(ed, P, ref, d), nano: (ed, d) => lageNano(ed, d), create: (t, m) => lageCreate(t, m) },
-  potdT: { apod: x => parseApod(x), wiki: j => parseWikiPotd(j), feed: x => parseFeed(x), fetch: () => { potd.day = ''; return fetchPotd(false); } }, tod: () => { delete tod.days[ymd(Date.now())]; return textOfDay(todayEd()).then(() => tod.days[ymd(Date.now())]); } };   // 2.10: Bild/Text des Tages   // Browser-Test (2.8: Ausgabe, Erklaeren, Tabs)
+  potdT: { apod: x => parseApod(x), wiki: j => parseWikiPotd(j), feed: x => parseFeed(x), fetch: () => { potd.day = ''; return fetchPotd(false); } }, tod: () => { delete tod.days[ymd(Date.now())]; return textOfDay(todayEd()).then(() => tod.days[ymd(Date.now())]); },
+  eve: f => evening(f !== false), radar: () => { radarScan(); return radar; }, sunday: () => { sunday.d = ''; return sundayQuiz(ymd(Date.now())); } };   // 2.11   // 2.10: Bild/Text des Tages   // Browser-Test (2.8: Ausgabe, Erklaeren, Tabs)
 // ---- Fundus-Inhaltsliste (Fundus 2.13)
 let fundusCards = null;
 function loadFundus() {
@@ -1730,7 +1749,7 @@ function edItems(ed) {
 function renderToday() {
   const ed = viewEd || todayEd() || db.eds.filter(e => e.date === ymd(Date.now())).pop();
   $('m-date').textContent = fmtDay(ed ? ed.date : ymd(Date.now()));
-  $('m-ed').textContent = ed ? (ed.by === 'claude' ? 'Ausgabe von Claude' : (ed.mag ? 'Wochenend-Magazin ' : 'Ausgabe ') + new Date(ed.at).toTimeString().slice(0, 5)) : '';
+  $('m-ed').textContent = ed ? (ed.by === 'claude' ? 'Ausgabe von Claude' : (ed.mag ? (isSunday(Date.parse(ed.date + 'T12:00:00')) && db.settings.sunday !== false ? 'Sonntagsausgabe ' : 'Wochenend-Magazin ') : 'Ausgabe ') + new Date(ed.at).toTimeString().slice(0, 5)) : '';
   if (!ed) {
     $('paper').innerHTML = '<div class="empty">Noch keine Ausgabe für heute.<br><button class="primary" id="btn-first" style="margin-top:14px">Zeitung holen</button></div>';
     $('btn-first').onclick = () => refresh(true);
@@ -1739,6 +1758,7 @@ function renderToday() {
   const items = edItems(ed);
   let h = '', lastTopic = null, n = 0;
   const secName = it => { const tp = topicById(it.topic) || { name: it.topic }; return tp.surprise ? 'Zum Schluss' : tp.name; };
+  if (!viewEd) h += eveHtml(ed);   // 2.11: Feierabend-Ausgabe oben
   if (!viewEd) { h += watchHitsHtml(); h += numbersHtml(db.nums); askOura(); h += potdHtml(); h += deepHtml(ed); }   // 2.10: Bild des Tages
   if (!viewEd && ed.by !== 'claude') {
     if (ed.brief) h += '<div class="brief"><h4>Heute wichtig <small>Gemini Nano, auf dem Gerät</small></h4><p>' + esc(ed.brief) + '</p></div>';
@@ -1751,11 +1771,13 @@ function renderToday() {
       (dossiers[st.id] ? '<div class="small" style="padding:0 0 8px 74px;opacity:.85">' + esc(dossiers[st.id].x) + '</div>' : '')).join('') + '</div>';
   }
   if (!viewEd && ed.by !== 'claude') h += lageTodayHtml(ed);   // 2.9
+  if (!viewEd && ed.by !== 'claude') h += radarHtml();   // 2.11
+  if (!viewEd && ed.by !== 'claude') h += sundayHtml(ed);   // 2.11: Sonntags deine Woche
   if (!viewEd && items.length && Speak.status() === 'bereit') h += '<div class="row speakbar" id="speakbar"></div>';
   // Sonntags: was dir entgeht (gegen die eigene Blase)
   if (!viewEd && new Date().getDay() === 0) h += blindHtml(blindNow());
   // Sonntags: Hinweis auf den Wochenrueckblick
-  if (!viewEd && new Date().getDay() === 0) h += '<div class="weekhint"><span class="grow"><b>Dein Wochenrückblick</b><div class="muted small">Was dir diese Woche gefallen hat</div></span><button class="small" id="btn-week">Ansehen</button></div>';
+  if (!viewEd && new Date().getDay() === 0 && (db.settings.sunday === false || ed.by === 'claude')) h += '<div class="weekhint"><span class="grow"><b>Dein Wochenrückblick</b><div class="muted small">Was dir diese Woche gefallen hat</div></span><button class="small" id="btn-week">Ansehen</button></div>';
   // Auf einen Blick: die fuenf wichtigsten nach Punkten (ohne Ueberraschungen)
   const meta = ed.meta || {};
   const byScore = items.filter(it => !(topicById(it.topic) || {}).surprise).slice().sort((a, b) => ((meta[b.id] || {}).s || 0) - ((meta[a.id] || {}).s || 0));
@@ -1789,7 +1811,8 @@ function renderToday() {
   document.querySelectorAll('#paper [data-q]').forEach(d => d.onclick = () => { whyOpen.n = whyOpen.n === d.dataset.q ? null : d.dataset.q; const y = window.scrollY; renderToday(); window.scrollTo(0, y); });
   document.querySelectorAll('#paper [data-week]').forEach(a => a.onclick = e => { e.preventDefault(); tab('archive'); });
   watchDone(ed);
-  Speak.show(); bindBlind('#paper'); bindWatchHits(); bindLage('#paper', ed); bindPotd();
+  Speak.show(); bindBlind('#paper'); bindWatchHits(); bindLage('#paper', ed); bindPotd(); bindRadar('#paper'); bindSunday();
+  if ($('eve-go')) $('eve-go').onclick = () => evening(true);   // 2.11
   document.querySelectorAll('#paper [data-fucard]').forEach(a => a.onclick = e => { e.preventDefault(); if (bridge && bridge.openFundus) bridge.openFundus(a.dataset.fucard); else toast('Fundus öffnet sich in der App'); });
   if (!viewEd) setTimeout(() => deepen(ed), 400);
   if (!viewEd && ed.by !== 'claude' && !tod.days[ed.date] && (bridge || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) && !/[?&]nofetch=1/.test(location.search)) setTimeout(() => textOfDay(ed), 1500);   // 2.10
@@ -2128,7 +2151,7 @@ function lageApply(L, r, today, ids, first) {
   const x = r.neu || (r.stand || '').split(/(?<=[.!?])\s+/)[0];
   if (x) {
     const last = L.tl[L.tl.length - 1];
-    if (last && last.d === today) { last.x = x; delete last.raw; (ids || []).forEach(id => { if (last.ids.indexOf(id) < 0) last.ids.push(id); }); }
+    if (last && last.d === today) { last.x = last.raw || !last.x || last.x === x ? x : (last.x + ' · ' + x).slice(0, 400); delete last.raw; (ids || []).forEach(id => { if (last.ids.indexOf(id) < 0) last.ids.push(id); }); }
     else L.tl.push({ d: today, x, ids: (ids || []).slice() });
   }
   L.last = today;
@@ -2178,6 +2201,18 @@ function lageStep(ed, P, ref, today) {
   act.forEach(L => L.m.forEach(m => { if (!m.v && m.q) m.v = unpackVec(m.q); if (m.v) m.b = baseOf(m.v, ref); }));
   const asg = lageAssign(P.map(x => ({ id: x.id, v: x.v, b: x.b, t: x.it.t })), act, LAGE_THR);
   const el = ed.lage = { by: {}, k: {}, todo: {}, neu: {}, still: {}, sug: null };
+  lageTake(ed, el, asg, P, today);
+  const prev = db.eds.filter(e => e !== ed && e.date === today && e.lage).pop();   // Aktualisieren am selben Tag: das Neue vom Morgen bleibt stehen
+  if (prev) Object.keys(prev.lage.neu || {}).concat(Object.keys(prev.lage.still || {})).forEach(lid => { if (el.todo[lid]) return; if ((prev.lage.neu || {})[lid]) el.neu[lid] = prev.lage.neu[lid]; else el.still[lid] = 1; });
+  lageTidy(lage.list, today);
+  try {
+    const st = lageCandidates(memStories([...MEMDB.map.values()], ymd(Date.parse(today + 'T12:00:00') - 13 * D), MEM_STORY), lage.list, lage.skip, LAGE_DAYS)[0];
+    if (st) el.sug = { t: st.t, ids: st.mem.map(m => m.id), days: st.days };
+  } catch (e) { }
+  saveLage();
+}
+/** Zuordnung asg in die Lagebilder uebernehmen (Morgen und Feierabend): el.by/k/todo, Mitglieder, Titel-Eintrag in der Zeitleiste. */
+function lageTake(ed, el, asg, P, today) {
   Object.keys(asg).forEach(id => {
     const L = lageById(asg[id].lid), x = P.find(p => p.id === id); if (!L || !x) return;
     el.by[id] = L.id; el.k[id] = asg[id].k;
@@ -2193,14 +2228,6 @@ function lageStep(ed, P, ref, today) {
     L.last = today;
     if (L.tl.length > LAGE_TL && !Nano.ready()) lageFold(L, '');
   });
-  const prev = db.eds.filter(e => e !== ed && e.date === today && e.lage).pop();   // Aktualisieren am selben Tag: das Neue vom Morgen bleibt stehen
-  if (prev) Object.keys(prev.lage.neu || {}).concat(Object.keys(prev.lage.still || {})).forEach(lid => { if (el.todo[lid]) return; if ((prev.lage.neu || {})[lid]) el.neu[lid] = prev.lage.neu[lid]; else el.still[lid] = 1; });
-  lageTidy(lage.list, today);
-  try {
-    const st = lageCandidates(memStories([...MEMDB.map.values()], ymd(Date.parse(today + 'T12:00:00') - 13 * D), MEM_STORY), lage.list, lage.skip, LAGE_DAYS)[0];
-    if (st) el.sug = { t: st.t, ids: st.mem.map(m => m.id), days: st.days };
-  } catch (e) { }
-  saveLage();
 }
 async function lageNano(ed, today) {
   const el = ed.lage; if (!el || !Nano.ready()) return;
@@ -2227,7 +2254,7 @@ async function lageNano(ed, today) {
 /** Neues Lagebild anlegen (Vorschlag, ⋯-Menue, Verfolgen). mem aelteste zuerst. */
 async function lageCreate(t, mem) {
   const today = ymd(Date.now()), L = lageNew(t, mem, today, Date.now());
-  lage.list.push(L); lageTidy(lage.list, today); saveLage();
+  lage.list.push(L); lageTidy(lage.list, today); saveLage(); syncEvening();
   if (Nano.ready() && mem.length) {
     toast('🗺 Lagebild angelegt – Gemini Nano schreibt den Stand …');
     try { lageApply(L, parseLage(await Nano.prompt(lagePrompt(L, mem.slice(-6)))), today, [], true); saveLage(); } catch (e) { }
@@ -2260,7 +2287,7 @@ function lageNo(L, id) {
 function lageEnd(L) {
   lage.list = lage.list.filter(x => x !== L);
   L.ids.forEach(id => { if (lage.skip.indexOf(id) < 0) lage.skip.push(id); });
-  saveLage();
+  saveLage(); syncEvening();
 }
 
 // ---- Anzeige
@@ -2331,6 +2358,343 @@ function renderLagen() {
   box.innerHTML = !lage.list.length ? '<div class="muted small">Noch keine Lagebilder. Kommt eine Geschichte an ' + LAGE_DAYS + ' Tagen in deiner Zeitung, schlägt die App eins vor. Oder ⋯ an einer Meldung → „Lagebild anlegen“.</div>' :
     on.map(row).join('') + (rest.length ? '<div class="small muted" style="margin-top:10px">Ruhend</div>' + rest.map(row).join('') : '');
   bindLage('#lagen');
+}
+// =====================================================================
+// 2.11: Termin-Radar, Feierabend-Ausgabe, Sonntagsausgabe
+// =====================================================================
+// ---- Termin-Radar: kommende Termine aus deinen Meldungen (Wahlen, Zinsentscheide, Starts, Urteile ...).
+// Eine Meldung zaehlt, wenn ein Termin-Wort UND ein Datum in der Zukunft drinstehen. Speicher morgenblatt.radar.v1.
+const RADAR_DAYS = 60;
+const RADAR_KW = [
+  ['🏦', 'Zinsentscheid', / (zinsentscheid\w*|leitzins\w*|zinssitzung|ratssitzung|fomc|notenbank\w*|rate decision|zinsschritt\w*|zinssenkung\w*|zinserhoehung\w*) /],
+  ['🗳', 'Wahl', / ((bundestags|landtags|kommunal|stich|praesidentschafts|europa|parlaments|neu|buergermeister|oberbuergermeister|kanzler|ur|bezirkstags|gemeinderats|stadtrats)?wahl(en)?|abstimmung|volksentscheid|buergerentscheid|referendum|elections?|misstrauensvotum|vertrauensfrage) /],
+  ['⚖️', 'Urteil', / (urteil\w*|urteilsverkuendung|verdict|ruling|prozessauftakt|prozessbeginn|anhoerung|hearing|sentencing|verhandlung) /],
+  ['🚀', 'Start', / (startet|starten|marktstart|kinostart|erscheint|erscheinen|release|launch|launches|premiere|keynote|vorstellung|praesentiert|ships|rollout|eroeffnet|eroeffnung|kommt in die kinos) /],
+  ['🤝', 'Treffen', / (gipfel\w*|summit|konferenz|conference|tagung|parteitag|sondersitzung|hauptversammlung|ministerpraesidentenkonferenz|treffen sich) /],
+  ['📊', 'Zahlen', / (quartalszahlen|geschaeftszahlen|jahreszahlen|bilanz|earnings|inflationsdaten|inflationsrate|arbeitsmarktbericht|ifo index|jobs report) /],
+  ['📌', 'Frist', / (frist|deadline|stichtag|in kraft|inkrafttreten|laeuft aus|tritt an) /],
+  ['✊', 'Streik', / (streik\w*|warnstreik\w*|strike) /],
+  ['🏆', 'Finale', / (finale|endspiel|auslosung|topspiel|pokalspiel|derby) /],
+];
+const RADAR_MON = { januar: 1, january: 1, februar: 2, february: 2, maerz: 3, march: 3, april: 4, mai: 5, may: 5, juni: 6, june: 6, juli: 7, july: 7, august: 8, september: 9, oktober: 10, october: 10, november: 11, dezember: 12, december: 12 };
+const RADAR_WD = { sonntag: 0, sunday: 0, montag: 1, monday: 1, dienstag: 2, tuesday: 2, mittwoch: 3, wednesday: 3, donnerstag: 4, thursday: 4, freitag: 5, friday: 5, samstag: 6, sonnabend: 6, saturday: 6 };
+/**
+ * Daten im Text (rein): „18. Dezember (2026)“, „December 18“, „18.12.(2026)“, „am/kommenden Donnerstag“ (ab dem Tag der
+ * Meldung), „morgen“/„übermorgen“/„tomorrow“. Ohne Jahr: das naechste Vorkommen (mehr als 30 Tage zurueck = naechstes Jahr).
+ */
+function radarDates(text, ref) {
+  const x = ' ' + fold(text).replace(/\s+/g, ' ') + ' ', r = new Date(ref), out = [];
+  const mk = (y, m, d) => {
+    if (!(m >= 1 && m <= 12 && d >= 1 && d <= 31)) return;
+    const yy = y ? (y < 100 ? 2000 + y : y) : r.getFullYear();
+    let t = new Date(yy, m - 1, d, 12); if (t.getMonth() !== m - 1) return;
+    if (!y && t.getTime() < ref - 30 * D) t = new Date(yy + 1, m - 1, d, 12);
+    out.push(ymd(t.getTime()));
+  };
+  const add = n => out.push(ymd(new Date(r.getFullYear(), r.getMonth(), r.getDate() + n, 12).getTime()));
+  const M = Object.keys(RADAR_MON).join('|'), W = Object.keys(RADAR_WD).join('|');
+  let m;
+  const reA = new RegExp('(?:^|[^\\d.])(\\d{1,2})\\.? (' + M + ')(?: (\\d{4}))?(?![a-z])', 'g');
+  while ((m = reA.exec(x))) mk(+m[3] || 0, RADAR_MON[m[2]], +m[1]);
+  const reB = new RegExp('(?:^|[^a-z])(' + M + ') (\\d{1,2})(?:st|nd|rd|th)?(?!\\d)(?:,? (\\d{4}))?', 'g');
+  while ((m = reB.exec(x))) mk(+m[3] || 0, RADAR_MON[m[1]], +m[2]);
+  const reC = /(?:^|[^\d.,])(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})?(?!\d)/g;
+  while ((m = reC.exec(x))) mk(+m[3] || 0, +m[2], +m[1]);
+  const reD = new RegExp(' (?:am|ab|on|this|kommenden|naechsten|next|diesen|bis) (' + W + ')(?![a-z])', 'g');
+  while ((m = reD.exec(x))) add((RADAR_WD[m[1]] - r.getDay() + 7) % 7);
+  if (/(?<!(?:am|guten|jeden|heute|den|der|ein|zum|vom|diesen|naechsten|vor) )\bmorgen\b|\btomorrow\b/.test(x)) add(1);
+  if (/\buebermorgen\b/.test(x)) add(2);
+  return out.filter((d, i) => out.indexOf(d) === i).sort();
+}
+const radarPad = s => ' ' + fold(s).replace(/[^a-z0-9]+/g, ' ') + ' ';
+function radarKind(x) { return RADAR_KW.find(k => k[2].test(x)) || null; }
+/** Termin einer Meldung (rein) oder null: {id, d, e, k, t, l, src}. Termin-Wort lieber aus dem Titel, fruehestes kommendes Datum. */
+function radarFind(it, now) {
+  if (!it || !it.t) return null;
+  const kw = radarKind(radarPad(it.t)) || radarKind(radarPad(it.s || '')); if (!kw) return null;
+  const today = ymd(now), lim = ymd(now + RADAR_DAYS * D);
+  const ds = radarDates(it.t + ' . ' + (it.s || ''), it.d || it.f || now).filter(d => d >= today && d <= lim);
+  if (!ds.length) return null;
+  return { id: it.id, d: ds[0], e: kw[0], k: kw[1], t: String(it.t).replace(/\s+/g, ' ').trim().slice(0, 140), l: it.l || '', src: it.src || '' };
+}
+/** Neue Funde einsortieren (rein): Vergangenes faellt raus, ✕ (no) bleibt draussen, gleicher Tag + gleiche Sache = ein Termin (also). */
+function radarMerge(list, found, today, no) {
+  const out = (list || []).filter(e => e.d >= today).map(e => Object.assign({}, e)), nos = new Set(no || []);
+  found.forEach(f => {
+    if (!f || nos.has(f.id)) return;
+    const own = out.find(e => e.id === f.id || (e.also || []).indexOf(f.id) >= 0);
+    if (own) { if (own.id === f.id) Object.assign(own, { d: f.d, e: f.e, k: f.k, t: f.t }); return; }
+    const rw = t => fold(t).split(/[^a-z0-9]+/).filter(w => w.length >= 3 && !STOP.has(w)), fw = rw(f.t);
+    const same = out.find(e => { if (e.d !== f.d) return false; const n = rw(e.t).filter(w => fw.indexOf(w) >= 0).length; return n >= 2 || (n >= 1 && e.k === f.k); });
+    if (same) { (same.also = same.also || []).push(f.id); return; }
+    out.push(Object.assign({}, f));
+  });
+  return out.sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0).slice(0, 40);
+}
+/** „heute“, „morgen“, „übermorgen“ oder „Do 24.12.“ (rein). */
+function radarDay(d, today) {
+  const n = dayDiff(today, d);
+  return n === 0 ? 'heute' : n === 1 ? 'morgen' : n === 2 ? 'übermorgen' : WD[new Date(d + 'T12:00:00').getDay()].slice(0, 2) + ' ' + (+d.slice(8)) + '.' + (+d.slice(5, 7)) + '.';
+}
+const radar = load('morgenblatt.radar.v1', { list: [], no: [] });
+function saveRadar() { radar.no = radar.no.slice(-300); store('morgenblatt.radar.v1', radar); }
+/** Meldungen der Ausgaben der letzten 10 Tage (auch Feierabend) und der Lagebilder durchsehen. */
+function radarScan() {
+  if (db.settings.radar === false) return;
+  const ids = new Set(), from = ymd(Date.now() - 10 * D);
+  db.eds.filter(e => e.date >= from).forEach(e => { e.ids.forEach(id => ids.add(id)); ((e.eve || {}).ids || []).forEach(id => ids.add(id)); });
+  lage.list.forEach(L => L.ids.forEach(id => ids.add(id)));
+  const now = Date.now(), found = [];
+  ids.forEach(id => { const it = db.items.find(i => i.id === id); const f = it && radarFind(it, now); if (f) found.push(f); });
+  radar.list = radarMerge(radar.list, found, ymd(now), radar.no); saveRadar();
+}
+function radarNo(id) {
+  const e = radar.list.find(x => x.id === id); if (!e) return;
+  [e.id].concat(e.also || []).forEach(x => { if (radar.no.indexOf(x) < 0) radar.no.push(x); });
+  radar.list = radar.list.filter(x => x !== e); saveRadar(); syncEvening();
+}
+function radarRow(e, today) {
+  return '<div class="rrow"><span class="rd">' + esc(radarDay(e.d, today)) + '</span>' + (e.l ? '<a href="' + esc(e.l) + '" target="_blank" rel="noopener">' : '<span class="rt">') + esc(e.e + ' ' + e.t) +
+    ((e.also || []).length ? ' <small class="muted">+' + e.also.length + '</small>' : '') + (e.l ? '</a>' : '</span>') + '<a href="#" class="x" data-rno="' + esc(e.id) + '" title="kein Termin für mich">✕</a></div>';
+}
+/** Karte in der Ausgabe: heute, morgen (die Erinnerung am Vortag) und bis zu 3 weitere in den naechsten 7 Tagen. */
+function radarHtml() {
+  if (db.settings.radar === false) return '';
+  const today = ymd(Date.now()), soon = radar.list.filter(e => e.d >= today && dayDiff(today, e.d) <= 7);
+  if (!soon.length) return '';
+  const near = soon.filter(e => dayDiff(today, e.d) <= 1), later = soon.filter(e => dayDiff(today, e.d) > 1).slice(0, Math.max(1, 4 - near.length));
+  return '<div class="glance radar"><h4>Termin-Radar <small>aus deinen Meldungen</small></h4>' + near.concat(later).map(e => radarRow(e, today)).join('') + '</div>';
+}
+function bindRadar(sel) {
+  document.querySelectorAll(sel + ' [data-rno]').forEach(a => a.onclick = e => { e.preventDefault(); radarNo(a.dataset.rno); toast('Termin entfernt'); rerenderToday(); if ($('s-archive').classList.contains('active')) renderRadar(); });
+}
+function renderRadar() {
+  const box = $('radar'); if (!box) return;
+  const today = ymd(Date.now()), list = radar.list.filter(e => e.d >= today);
+  box.innerHTML = db.settings.radar === false ? '<div class="muted small">Aus (Themen → Einstellungen).</div>' : !list.length ? '<div class="muted small">Noch keine Termine. Steht in einer Meldung deiner Zeitung ein Datum zu einer Wahl, einem Zinsentscheid, Start, Urteil, Gipfel oder Streik, landet es hier – und am Vortag erinnert dich die Feierabend-Ausgabe.</div>' :
+    list.map(e => radarRow(e, today)).join('');
+  bindRadar('#radar');
+}
+
+// ---- Feierabend-Ausgabe: kurz nach 18 Uhr nur das, was sich seit der Morgenausgabe in deinen Lagebildern getan hat
+/** Kandidaten (rein): seit der Morgenausgabe neu geholte Meldungen, nicht schon gezeigt, nicht stumm, neueste zuerst. */
+function eveCands(items, since, shown, opt) {
+  const o = opt || {}, off = o.off || {}, muted = o.muted || {};
+  return items.filter(it => (it.f || 0) > since && !shown[it.id] && !it.pod && !muted[it.src] && !off[it.topic] && !muteHit(it, o.muteWords))
+    .sort((a, b) => (b.d || b.f) - (a.d || a.f)).slice(0, o.max || 120);
+}
+/** Je Lagebild hoechstens per Meldungen, beste Passung zuerst, ohne fast gleiche Titel (rein): {lid: [ids]}. */
+function eveGroup(asg, P, per) {
+  const by = {};
+  P.filter(x => asg[x.id]).sort((a, b) => asg[b.id].k - asg[a.id].k).forEach(x => {
+    const l = by[asg[x.id].lid] = by[asg[x.id].lid] || [];
+    if (l.length < per && !l.some(y => similar(y.t, x.t) >= 0.6)) l.push(x);
+  });
+  Object.keys(by).forEach(k => { by[k] = by[k].map(x => x.id); });
+  return by;
+}
+/** Regeln fuer Android (rein, Format wie watchSpecs): Stichwoerter der aktiven Lagebilder. */
+function eveSpecs(lagen) {
+  return lagen.filter(L => L.state === 'on' && L.w && L.w.length >= 2).map(L => { const w = L.w.slice(0, 8); return { id: L.id, label: L.t, w, min: Math.max(2, Math.ceil(0.4 * w.length)) }; });
+}
+/** Schon bekannte Schlagzeilen (rein, gefaltet wie in MbEvening.java), damit Android nur wirklich Neues meldet. */
+function eveKnown(items, specs, from) {
+  if (!specs.length) return [];
+  return items.filter(it => (it.f || 0) >= from && specs.some(sp => watchHit(it.t, sp))).map(it => fold(it.t).replace(/[^a-z0-9-]+/g, ' ').trim()).slice(-300);
+}
+/** Feierabend und Termin-Radar an Android melden: Uhrzeit, Regeln, Bekanntes, Feeds, Termine der naechsten 3 Tage. */
+function syncEvening() {
+  if (!bridge || !bridge.setEvening) return;
+  const s = db.settings, today = ymd(Date.now()), specs = eveSpecs(lage.list);
+  const rad = s.radar !== false ? radar.list.filter(e => e.d > today && dayDiff(today, e.d) <= 3).map(e => ({ d: e.d, t: e.e + ' ' + e.t })) : [];
+  try { bridge.setEvening(s.evening !== false, s.eHour || 18, 0, JSON.stringify(specs), JSON.stringify(eveKnown(db.items, specs, Date.now() - 36 * H)), JSON.stringify(feedUrls().slice(0, 40)), JSON.stringify(rad)); } catch (e) { }
+}
+function eveDue(ed) {
+  if (db.settings.evening === false || !ed || ed.by === 'claude' || ed.date !== ymd(Date.now())) return false;
+  const at = new Date(); at.setHours(db.settings.eHour || 18, 0, 0, 0);
+  return Date.now() >= at.getTime() && ed.at < at.getTime() && !ed.eve;
+}
+let eveBusy = false;
+async function evening(force) {
+  const ed = todayEd();
+  if (eveBusy || busy || !ed || ed.by === 'claude' || (ed.eve && !force) || db.settings.evening === false) return;
+  eveBusy = true; busy = true;
+  const st = $('status'); st.innerHTML = '🌆 Feierabend-Ausgabe: hole Nachrichten …<div class="bar"><i id="pbar"></i></div>';
+  try {
+    await fetchAll((d, n) => { const b = $('pbar'); if (b) b.style.width = Math.round(d / n * 100) + '%'; }, false);
+    const today = ed.date, since = ed.eve ? ed.eve.since : ed.at, off = {};
+    db.topics.forEach(t => { if (t.off || t.read) off[t.id] = 1; });
+    const cands = eveCands(db.items, since, shownMap(''), { off, muted: mutedMap(), muteWords: db.settings.muteWords });
+    const act = lage.list.filter(L => L.state === 'on');
+    const P = cands.map(it => ({ id: it.id, it, t: it.t }));
+    let asg = {}, ref = null;
+    if (act.length && P.length) {
+      if (db.settings.memory !== false && await embInit() === 'bereit') {
+        st.textContent = '🌆 Feierabend-Ausgabe: 🧠 lese ' + P.length + ' neue Meldungen …';
+        await memLoad(); await ensureVecs(cands);
+        P.forEach(x => { x.v = vecOf(x.id); });
+        ref = sampleOf([...MEMDB.map.values()].filter(m => m.v).map(m => m.v).concat(P.filter(x => x.v).map(x => x.v)), 150);
+        P.forEach(x => { if (x.v) x.b = baseOf(x.v, ref); });
+        act.forEach(L => L.m.forEach(m => { if (!m.v && m.q) m.v = unpackVec(m.q); if (m.v) m.b = baseOf(m.v, ref); }));
+      }
+      asg = lageAssign(P, act, LAGE_THR);
+    }
+    const by = eveGroup(asg, P, 3), old = ed.eve, ol = old ? old.lage : {};   // „Neu holen“: das Fruehere bleibt stehen
+    const eve = { at: Date.now(), since, ids: old ? old.ids.slice() : [], lage: { by: Object.assign({}, ol.by), k: Object.assign({}, ol.k), todo: clone(ol.todo || {}), neu: Object.assign({}, ol.neu), still: Object.assign({}, ol.still), sug: null } };
+    Object.keys(by).forEach(lid => { delete eve.lage.neu[lid]; delete eve.lage.still[lid]; delete eve.lage.todo[lid]; by[lid].forEach(id => { eve.ids.push(id); eve.lage.by[id] = lid; eve.lage.k[id] = asg[id].k; }); });
+    const sel = {}; eve.ids.forEach(id => { sel[id] = asg[id]; });
+    lageTake(eve, eve.lage, sel, P, today);
+    ed.eve = eve; saveLage(); saveAll();
+    if (ref) { try { await memPut(P.filter(x => sel[x.id] && x.v).map(x => memRec(x.it, today))); } catch (e) { } }
+    radarScan(); syncEvening();
+    st.textContent = '🌆 Feierabend-Ausgabe ' + hm(eve.at) + ' · ' + cands.length + ' neue Meldungen seit ' + hm(since) + ', ' + (eve.ids.length ? eve.ids.length + ' davon zu deinen Lagebildern' : 'keine zu deinen Lagebildern');
+    busy = false; eveBusy = false; rerenderToday(); window.scrollTo(0, 0);
+    await lageNano(eve, today);
+  } catch (e) { st.textContent = 'Feierabend-Ausgabe fehlgeschlagen: ' + e.message; }
+  busy = false; eveBusy = false; rerenderToday();
+}
+function eveHtml(ed) {
+  if (viewEd || !ed || ed.by === 'claude' || db.settings.evening === false) return '';
+  const eve = ed.eve, today = ymd(Date.now());
+  if (!eve) return eveDue(ed) ? '<div class="glance eve"><h4>Feierabend-Ausgabe</h4><div class="small muted" style="padding-bottom:6px">Was sich seit ' + hm(ed.at) + ' in deinen Lagebildern getan hat, und was morgen ansteht.</div><button class="block small" id="eve-go" style="margin-bottom:8px">🌆 Jetzt holen</button></div>' : '';
+  const lines = lageLines(eve.lage, lage.list, ''), busyN = Nano.ready();
+  const tm = db.settings.radar === false ? [] : radar.list.filter(e => dayDiff(today, e.d) === 1);
+  const link = id => { const it = itemById(id, eve); return it ? '<li><span class="muted">' + esc(srcName(it)) + ':</span> ' + (it.l ? '<a href="' + esc(it.l) + '" target="_blank" rel="noopener">' + esc(it.t) + '</a>' : esc(it.t)) + '</li>' : ''; };
+  return '<div class="glance eve"><h4>Feierabend-Ausgabe <small>' + hm(eve.at) + '</small></h4>' +
+    (lines.length ? lines.map(l => '<a href="#" data-lage="' + l.id + '"><span>🗺 Lage</span><b class="grow" style="font-weight:600">' + esc(l.t) + '</b></a>' +
+      '<div class="lx small">' + (l.neu ? '<b>neu:</b> ' + esc(l.neu) : l.still ? '<span class="muted">nichts Wesentliches</span>' : busyN ? '<span class="muted">✨ Gemini Nano schreibt fort …</span>' : '') +
+      '<ul class="small">' + Object.keys(eve.lage.by).filter(id => eve.lage.by[id] === l.id).map(link).join('') + '</ul></div>').join('')
+      : '<div class="small muted" style="padding:4px 0 8px">' + (lage.list.some(L => L.state === 'on') ? 'In deinen Lagebildern hat sich seit ' + hm(eve.since) + ' nichts getan.' : 'Noch keine Lagebilder – die Feierabend-Ausgabe zeigt, was sich bei ihnen tut.') + '</div>') +
+    (tm.length ? tm.map(e => radarRow(e, today)).join('') : '') +
+    '<div class="row" style="margin:6px 0 8px"><button class="small ghost grow" id="eve-go">Neu holen</button></div></div>';
+}
+
+// ---- Sonntagsausgabe: deine Woche in Lagebildern, Lesestoff und ein kleines Quiz zum Gelesenen
+/** Lagebilder mit Wendepunkten in den letzten 7 Tagen (rein), meiste zuerst, hoechstens 5. */
+function sundayLagen(lagen, today) {
+  const from = ymd(Date.parse(today + 'T12:00:00') - 6 * D);
+  return lagen.filter(L => L.state === 'on').map(L => ({ L, week: L.tl.filter(e => (e.d2 || e.d) >= from) })).filter(x => x.week.length)
+    .sort((a, b) => b.week.length - a.week.length).slice(0, 5);
+}
+/** Lesestoff (rein): Texte des Tages der Woche und deine 👍 mit Link, Ungelesenes zuerst, hoechstens 6. o = {eds, items, react, sig, tod, today} */
+function sundayReads(o) {
+  const from = ymd(Date.parse(o.today + 'T12:00:00') - 6 * D), out = [], has = new Set();
+  const byId = id => o.items.find(i => i.id === id), isRead = it => !!(it.readAt || (o.sig[it.id] && /[re]/.test(o.sig[it.id].t)));
+  Object.keys(o.tod.days || {}).filter(d => d >= from && d <= o.today).sort().reverse().forEach(d => {
+    const p = o.tod.days[d], it = p && p.id && byId(p.id);
+    if (it && !has.has(it.id) && o.react[it.id] !== -1) { has.add(it.id); out.push({ it, min: p.min, k: 'tod', read: isRead(it) }); }
+  });
+  o.eds.filter(e => e.date >= from && e.by !== 'claude').slice().reverse().forEach(e => e.ids.forEach(id => {
+    const it = byId(id); if (it && it.l && !has.has(id) && o.react[id] === 1) { has.add(id); out.push({ it, k: 'up', read: isRead(it) }); }
+  }));
+  return out.filter(x => !x.read).concat(out.filter(x => x.read)).slice(0, 6);
+}
+/** Quiz-Stoff (rein): Gelesenes, Geoeffnetes und 👍 der Woche, aufgefuellt mit den staerksten Meldungen. */
+function quizItems(o) {
+  const from = ymd(Date.parse(o.today + 'T12:00:00') - 6 * D), seen = new Set(), read = [], top = [];
+  o.eds.filter(e => e.date >= from && e.by !== 'claude').forEach(e => e.ids.forEach(id => {
+    if (seen.has(id)) return; seen.add(id);
+    const it = o.items.find(i => i.id === id); if (!it) return;
+    const sg = o.sig[id];
+    if (o.react[id] === 1 || it.readAt || (sg && sg.k >= 0.4)) read.push(it);
+    else if (o.react[id] !== -1) top.push({ it, s: ((e.meta || {})[id] || {}).s || 0 });
+  }));
+  return read.concat(top.sort((a, b) => b.s - a.s).map(x => x.it)).slice(0, 8);
+}
+const QZ_UNIT = '(?:\\s?(?:%|Prozent|Milliarden|Millionen|Mrd\\.?|Mio\\.?|Euro|Dollar|Punkte|Jahre|Tage|Grad))?';
+function clozeWords(t) {
+  return String(t || '').split(/\s+/).map((w, i) => ({ w: w.replace(/^[^A-Za-zÄÖÜäöüß0-9]+|[^A-Za-zÄÖÜäöüß0-9-]+$/g, ''), i }))
+    .filter(x => x.i > 0 && /^[A-ZÄÖÜ][A-Za-zÄÖÜäöüß-]{3,}$/.test(x.w) && !STOP.has(fold(x.w))).map(x => x.w);
+}
+/** Luecke im Titel (rein): lieber eine Zahl (ohne Jahreszahlen), sonst das laengste grossgeschriebene Wort nach dem ersten. */
+function clozeTok(t) {
+  const m = String(t || '').match(new RegExp('(?:^|[\\s(–-])((?:\\d{1,3}(?:[.,]\\d{3})+|\\d+(?:[.,]\\d+)?)' + QZ_UNIT + ')(?=[\\s,.;!?)]|:(?!\\d)|$)'));
+  if (m && !/^(19|20)\d\d$/.test(m[1])) return { w: m[1].trim(), n: 1 };
+  const ws = clozeWords(t).sort((a, b) => b.length - a.length);
+  return ws.length ? { w: ws[0], n: 0 } : null;
+}
+/** Zwei falsche Zahlen (rein): das Anderthalbfache und die Haelfte, gleiche Schreibweise. */
+function numAlts(w) {
+  const m = w.match(/^(\d+(?:[.,]\d+)?)(.*)$/); if (!m || /\d[.,]\d{3}/.test(m[1])) return [];
+  const dec = (m[1].split(/[.,]/)[1] || '').length, sep = m[1].indexOf(',') >= 0 ? ',' : '.', x = parseFloat(m[1].replace(',', '.'));
+  const f = v => (dec ? v.toFixed(dec) : String(Math.max(1, Math.round(v)))).replace('.', sep) + m[2];
+  const out = [f(x * 1.5), f(x / 2)].filter(v => v !== w);
+  return out.filter((v, i) => out.indexOf(v) === i);
+}
+/** Lueckentext-Quiz ohne KI (rein): bis zu 3 Fragen, Antworten gemischt nach seed. pool = Titel der Woche fuer falsche Woerter. */
+function quizCloze(items, pool, seed) {
+  let s = (seed >>> 0) || 1; const rnd = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; };
+  const allW = []; pool.forEach(t => clozeWords(t).forEach(w => { if (allW.indexOf(w) < 0) allW.push(w); }));
+  const out = [];
+  for (const it of items) {
+    if (out.length >= 3) break;
+    const c = clozeTok(it.t); if (!c) continue;
+    let alts = c.n ? numAlts(c.w) : allW.filter(w => fold(w) !== fold(c.w) && fold(it.t).indexOf(fold(w)) < 0);
+    if (!c.n) { const pick = []; while (alts.length && pick.length < 2) pick.push(alts.splice(Math.floor(rnd() * alts.length), 1)[0]); alts = pick; }
+    if (alts.length < 2) continue;
+    const o = [c.w, alts[0], alts[1]];
+    for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); const x = o[i]; o[i] = o[j]; o[j] = x; }
+    out.push({ id: it.id, q: it.t.replace(c.w, '…'), o, a: o.indexOf(c.w) });
+  }
+  return out;
+}
+function quizPrompt(items) {
+  return 'Stelle zu diesen Meldungen, die ein Leser diese Woche gelesen hat, drei kurze Quizfragen auf Deutsch. Jede Frage hat genau drei Antworten, nur eine stimmt, ' +
+    'und die richtige muss sich aus den Meldungen ergeben – nichts erfinden. Antworte genau in diesem Format, dreimal hintereinander:\nFRAGE: …\nA: …\nB: …\nC: …\nRICHTIG: A, B oder C\n\nMeldungen:\n' +
+    items.map(it => '- ' + it.t + (it.s && it.s !== it.t ? ' – ' + String(it.s).slice(0, 200) : '')).join('\n').slice(0, 3000);
+}
+/** Antwort von Nano auf quizPrompt (rein): [{q, o[3], a}] (nur vollstaendige Fragen). */
+function parseQuiz(out) {
+  const t = String(out || '').replace(/\*\*/g, '').replace(/\r/g, '');
+  return t.split(/(?:^|\n)[\s#>*-]*(?:\d+[.)]\s*)?FRAGE\s*\d*\s*:\s*/i).slice(1).map(b => {
+    const g = k => { const m = b.match(new RegExp('(?:^|\\n)[\\s*-]*' + k + '\\s*[:)]\\s*(.+)', 'i')); return m ? m[1].trim() : ''; };
+    const q = b.split('\n')[0].trim(), o = ['A', 'B', 'C'].map(g), r = (g('RICHTIG').match(/\b[ABC]\b/i) || [''])[0].toUpperCase();
+    return q && o.every(Boolean) && r ? { q, o, a: 'ABC'.indexOf(r) } : null;
+  }).filter(Boolean).slice(0, 3);
+}
+let sunday = load('morgenblatt.sunday.v1', { d: '', q: [], ans: {}, by: '' }), sunRun = 0;
+const sunOpts = today => ({ eds: db.eds, items: db.items, react: db.react, sig: db.sig, tod, today });
+function sundayQuiz(today) {
+  if (sunday.d === today) return sunday;
+  const its = quizItems(sunOpts(today)), from = Date.parse(today + 'T12:00:00') - 7 * D;
+  const pool = db.items.filter(i => (i.d || i.f) > from).slice(-400).map(i => i.t);
+  sunday = { d: today, q: quizCloze(its, pool, +today.replace(/-/g, '')), ans: {}, by: 'cloze' };
+  store('morgenblatt.sunday.v1', sunday);
+  return sunday;
+}
+async function sundayNano(today) {
+  if (sunRun || !Nano.ready() || sunday.d !== today || sunday.by !== 'cloze' || sunday.tried) return;
+  const its = quizItems(sunOpts(today)); if (its.length < 3) return;
+  sunRun = 1; sunday.tried = 1;
+  try { const r = parseQuiz(await Nano.prompt(quizPrompt(its.slice(0, 6)))); if (r.length >= 2 && !Object.keys(sunday.ans).length) { sunday.q = r; sunday.by = 'nano'; } } catch (e) { }
+  sunRun = 0; store('morgenblatt.sunday.v1', sunday); rerenderToday();
+}
+const isSunday = t => new Date(t).getDay() === 0;
+function sundayHtml(ed) {
+  if (viewEd || !ed || ed.by === 'claude' || db.settings.sunday === false || !isSunday(Date.now())) return '';
+  const today = ymd(Date.now()), w = weekData(Date.now()), lg = sundayLagen(lage.list, today), rd = sundayReads(sunOpts(today)), qz = sundayQuiz(today);
+  if (qz.by === 'cloze' && !qz.tried && Nano.ready()) setTimeout(() => sundayNano(today), 300);
+  const day = d => fmtDay(d).replace(/ \d{4}$/, '').replace(/^\w+, /, '');
+  const nA = Object.keys(qz.ans).length, nOk = Object.keys(qz.ans).filter(i => qz.q[i] && qz.ans[i] === qz.q[i].a).length;
+  return '<div class="sunday"><h4>Sonntagsausgabe <small>deine Woche</small></h4>' +
+    '<div class="small muted">' + w.days + (w.days === 1 ? ' Tag' : ' Tage') + ' gelesen · ' + w.shown + ' Meldungen · ' + w.up.length + ' 👍 · ' + readStreak(db.eds, today) + ' Tage in Folge</div>' +
+    (lg.length ? '<h5>Deine Woche in Lagebildern</h5>' + lg.map(x => '<div class="sl"><a href="#" data-lage="' + x.L.id + '"><b>🗺 ' + esc(x.L.t) + '</b></a>' +
+      (x.L.x ? '<div class="small">' + esc(x.L.x.split(/(?<=[.!?])\s+/).slice(0, 2).join(' ')) + '</div>' : '') +
+      '<ol class="small">' + x.week.map(e => '<li><span class="muted">' + esc(e.old ? day(e.d) + '–' + day(e.d2) : day(e.d)) + '</span> ' + esc(e.x) + '</li>').join('') + '</ol></div>').join('') : '') +
+    (rd.length ? '<h5>Lesestoff für den Sonntag</h5><ul class="small sr">' + rd.map(x => '<li>' + (x.read ? '<span class="muted">✓ </span>' : '') + '<a href="' + esc(x.it.l) + '" target="_blank" rel="noopener">' + esc(x.it.t) + '</a> <span class="muted">' + esc(srcName(x.it)) +
+      (x.k === 'tod' ? ' · Text des Tages' + (x.min ? ', ' + x.min + ' Min' : '') : ' · 👍') + '</span></li>').join('') + '</ul>' : '') +
+    (qz.q.length ? '<h5>Quiz zum Gelesenen <small class="muted">' + (qz.by === 'nano' ? 'Gemini Nano' : 'Lückentext') + (nA ? ' · ' + nOk + ' von ' + nA + ' richtig' : '') + '</small></h5>' + qz.q.map((q, i) => {
+      const a = qz.ans[i], it = q.id && db.items.find(x => x.id === q.id);
+      return '<div class="qz"><div class="qq">' + (i + 1) + '. ' + esc(q.q) + '</div><div class="qo">' + q.o.map((o, j) => '<button class="small' + (a == null ? ' ghost' : j === q.a ? ' ok' : j === a ? ' bad' : ' ghost') + '" data-qz="' + i + ':' + j + '"' + (a != null ? ' disabled' : '') + '>' + esc(o) + '</button>').join('') + '</div>' +
+        (a != null ? '<div class="small muted">' + (a === q.a ? '✓ richtig' : '✗ richtig ist „' + esc(q.o[q.a]) + '“') + (it && it.l ? ' · <a href="' + esc(it.l) + '" target="_blank" rel="noopener">zur Meldung</a>' : '') + '</div>' : '') + '</div>';
+    }).join('') : '') +
+    '<button class="block ghost small" id="btn-week" style="margin:10px 0 4px">Ganzer Wochenrückblick</button></div>';
+}
+function bindSunday() {
+  document.querySelectorAll('#paper [data-qz]').forEach(b => b.onclick = () => {
+    const [i, j] = b.dataset.qz.split(':').map(Number); if (sunday.ans[i] != null) return;
+    sunday.ans[i] = j; store('morgenblatt.sunday.v1', sunday); rerenderToday();
+  });
 }
 // ---------------------------------------------------------------------
 // Vorlesen (seit 2.8, Vorbild Google "Daily Listen"/Huxe, aber offline): Android-Sprachausgabe auf dem Geraet
@@ -2591,6 +2955,10 @@ function renderTopics() {
     '<div class="row" style="margin-top:12px"><span class="grow">Vorlesen<div class="muted small">' + esc(speakLabel()) + '</div></span></div>' +
     '<div class="row" style="margin-top:12px"><span class="grow">Bild des Tages<div class="muted small">oben in der Ausgabe; 👍/👎 am Bild lenkt „abwechselnd“ zur Quelle, die dir gefällt</div></span><select id="st-potd" style="width:130px">' + [['mix', 'abwechselnd'], ['nasa', 'NASA (Weltraum)'], ['wiki', 'Wikimedia'], ['off', 'aus']].map(([v, l]) => '<option value="' + v + '"' + (v === (s.potd || 'mix') ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></div>' +
     '<div class="row" style="margin-top:12px"><span class="grow">Text des Tages<div class="muted small">ein langer Text aus deinen Blogs (Thema „Lesestoff“) und Langtext-Quellen, der zu deinen Daumen passt, mit Lesezeit</div></span><input type="checkbox" id="st-tod" style="width:auto"' + (s.tod !== false ? ' checked' : '') + '></div>' +
+    '<div class="row" style="margin-top:12px"><span class="grow">Feierabend-Ausgabe<div class="muted small">kurz nach dieser Uhrzeit: was sich seit morgens in deinen Lagebildern getan hat und was morgen ansteht, mit Benachrichtigung, wenn es etwas gibt</div></span><input type="checkbox" id="st-eve" style="width:auto"' + (s.evening !== false ? ' checked' : '') + '></div>' +
+    '<div class="row" style="margin-top:6px;padding-left:12px"><span class="grow small">Uhrzeit</span><select id="st-ehour" style="width:90px">' + [16, 17, 18, 19, 20, 21].map(v => '<option value="' + v + '"' + (v === (s.eHour || 18) ? ' selected' : '') + '>' + v + ':00</option>').join('') + '</select></div>' +
+    '<div class="row" style="margin-top:12px"><span class="grow">Termin-Radar<div class="muted small">sammelt kommende Termine aus deinen Meldungen (Wahlen, Zinsentscheide, Starts, Urteile, Gipfel, Streiks), erinnert am Vortag</div></span><input type="checkbox" id="st-radar" style="width:auto"' + (s.radar !== false ? ' checked' : '') + '></div>' +
+    '<div class="row" style="margin-top:12px"><span class="grow">Sonntagsausgabe<div class="muted small">sonntags oben: deine Woche in Lagebildern, Lesestoff und ein kleines Quiz zum Gelesenen</div></span><input type="checkbox" id="st-sun" style="width:auto"' + (s.sunday !== false ? ' checked' : '') + '></div>' +
     '<div class="row" style="margin-top:12px"><span class="grow">Wochenend-Magazin<div class="muted small">Sa/So weniger Meldungen, mehr zum Lesen und Hören</div></span><input type="checkbox" id="st-mag" style="width:auto"' + (s.weekendMag !== false ? ' checked' : '') + '></div>' +
     '<div class="row" style="margin-top:12px"><span class="grow">Morgenausgabe mit Benachrichtigung<div class="muted small">holt die Feeds vorab, Zeitung ist beim Öffnen fertig</div></span><input type="checkbox" id="st-morn" style="width:auto"' + (s.morning ? ' checked' : '') + '></div>' +
     '<div class="row" style="margin-top:6px"><span class="grow">Uhrzeit</span><input type="time" id="st-mtime" style="width:120px" value="' + String(s.mHour).padStart(2, '0') + ':' + String(s.mMin).padStart(2, '0') + '"></div>' +
@@ -2610,6 +2978,10 @@ function renderTopics() {
   $('st-mag').onchange = e => { s.weekendMag = e.target.checked; saveAll(); };
   $('st-potd').onchange = e => { s.potd = e.target.value; saveAll(); syncMorning(); if (s.potd !== 'off') { potd.day = ''; fetchPotd(false).then(() => renderToday()).catch(() => {}); } };   // 2.10
   $('st-tod').onchange = e => { s.tod = e.target.checked; saveAll(); };
+  $('st-eve').onchange = e => { s.evening = e.target.checked; saveAll(); syncEvening(); if (s.evening && bridge && bridge.askNotify) bridge.askNotify(); };   // 2.11
+  $('st-ehour').onchange = e => { s.eHour = +e.target.value; saveAll(); syncEvening(); };
+  $('st-radar').onchange = e => { s.radar = e.target.checked; saveAll(); if (s.radar) radarScan(); syncEvening(); };
+  $('st-sun').onchange = e => { s.sunday = e.target.checked; saveAll(); };
   $('st-mute').onchange = e => { s.muteWords = parseWordList(e.target.value); e.target.value = s.muteWords.join(', '); saveAll(); toast(s.muteWords.length ? s.muteWords.length + ' Stummwörter – gilt ab der nächsten Ausgabe' : 'Keine Stummwörter'); };
   $('st-watch').onchange = e => { s.watch = e.target.checked; saveAll(); syncWatch(); if (s.watch && bridge && bridge.askNotify) bridge.askNotify(); };
   $('st-watchw').onchange = e => { s.watchWords = parseWordList(e.target.value); e.target.value = s.watchWords.join(', '); saveAll(); syncWatch(); };
@@ -2848,7 +3220,7 @@ async function askPaper() {
 $('ask-go').onclick = askPaper;
 $('ask-q').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); askPaper(); } };
 function renderArchive() {
-  renderLagen();
+  renderLagen(); renderRadar();
   renderWeek();
   const eds = db.eds.slice().reverse();
   $('archive').innerHTML = eds.length ? '<div class="card">' + eds.map((e, i) => '<div class="row" style="padding:8px 0;border-top:' + (i ? '1px solid var(--line)' : 'none') + '"><span class="grow">' + fmtDay(e.date) +
@@ -3199,6 +3571,38 @@ window.mbTests = function () {
   t('Text des Tages: kurzer Text faellt durch, sonst bester ab 5 Min', [pickTod(tc, { b1: 2, b2: 12, b5: 6 }).id, pickTod(tc, { b1: 9, b2: 12 }).id, pickTod(tc, { b1: 4 }).id, pickTod(tc, { b1: 1 })].join(), 'b5,b1,b1,');
   t('Text des Tages: Lesezeit', [readMin('wort '.repeat(2200)), readMin('')].join(), '10,1');
   t('Migration: Lesestoff vor der Ueberraschung, nichts doppelt', addSeedTopics([{ id: 'ki' }, { id: 'welt', surprise: true }], SEED_TOPICS).map(x => x.id).filter(id => ['ki', 'lesen', 'welt'].indexOf(id) >= 0).join() + ' ' + addSeedTopics(SEED_TOPICS, SEED_TOPICS).length, 'ki,lesen,welt ' + SEED_TOPICS.length);
+  // 2.11: Termin-Radar, Feierabend-Ausgabe, Sonntagsausgabe
+  const rRef = Date.parse('2026-12-15T09:00:00+01:00'), rNow = Date.parse('2026-12-16T07:00:00+01:00');   // Di 15.12., Mi 16.12.
+  t('Radar: Daten deutsch, englisch, Ziffern, ohne Jahr ins naechste Jahr', radarDates('Zinsentscheid am 18. Dezember, Wahl am 5. Januar; Launch on January 7, 2027 und Frist bis 3.2.2027', rRef).join(), '2026-12-18,2027-01-05,2027-01-07,2027-02-03');
+  t('Radar: Wochentag ab dem Tag der Meldung, morgen, uebermorgen', [radarDates('Urteil am Donnerstag erwartet', rRef), radarDates('Der Gipfel beginnt morgen', rRef), radarDates('Streik übermorgen', rRef), radarDates('on Friday', rRef)].join(' '), '2026-12-17 2026-12-16 2026-12-17 2026-12-18');
+  t('Radar: keine Daten aus Uhrzeit, Version, „am Morgen“, Jahreszahl', radarDates('Am Morgen um 18.30 Uhr: Version 2.10 im Dezember 2026, guten Morgen', rRef).join(), '');
+  const rIt = (id, tt, s, d) => ({ id, t: tt, s: s || '', l: 'https://x/' + id, src: 'q', d: d || rRef });
+  t('Radar: Termin braucht Termin-Wort und kommendes Datum', [radarFind(rIt('a', 'EZB-Zinsentscheid am Donnerstag'), rNow), radarFind(rIt('b', 'Weihnachtsfeier am 18. Dezember'), rNow), radarFind(rIt('c', 'Urteil am 14. Dezember verkündet'), rNow)].map(x => x ? x.d + x.e : '-').join(' '), '2026-12-17🏦 - -');
+  t('Radar: Termin-Wort im Anriss zaehlt auch', (radarFind(rIt('d', 'Nvidia stellt neue Chips vor', 'Die Keynote ist am 6. Januar in Las Vegas'), rNow) || {}).k, 'Start');
+  const rm = radarMerge([{ id: 'old', d: '2026-12-10', t: 'Alt', k: 'Wahl' }, { id: 'a', d: '2026-12-17', t: 'EZB-Zinsentscheid am Donnerstag', k: 'Zinsentscheid' }],
+    [radarFind(rIt('e', 'Zinsentscheid: EZB berät am 17.12.'), rNow), radarFind(rIt('f', 'Bundestagswahl am 17. Dezember'), rNow), radarFind(rIt('g', 'Warnstreik am 20.12.'), rNow), radarFind(rIt('h', 'Finale am 19.12.'), rNow)], '2026-12-16', ['h']);
+  t('Radar: zusammengefuehrt, Altes weg, ✕ bleibt weg, nach Datum', rm.map(e => e.id + (e.also ? '+' + e.also.join('') : '')).join(), 'a+e,f,g');
+  t('Radar: Tage benannt', ['2026-12-16', '2026-12-17', '2026-12-18', '2026-12-24'].map(d => radarDay(d, '2026-12-16')).join(), 'heute,morgen,übermorgen,Do 24.12.');
+  const eI = [{ id: 'e1', t: 'A', f: 100, d: 90, src: 's1', topic: 'ki' }, { id: 'e2', t: 'B', f: 50, src: 's1', topic: 'ki' }, { id: 'e3', t: 'C', f: 120, d: 120, src: 'stumm', topic: 'ki' }, { id: 'e4', t: 'D', f: 130, d: 95, src: 's1', topic: 'ki' }, { id: 'e5', t: 'E Dschungelcamp', f: 130, src: 's1', topic: 'ki' }, { id: 'e6', t: 'F', f: 130, src: 's1', topic: 'lesen' }];
+  t('Feierabend: nur Neues seit morgens, nicht gezeigt, nicht stumm, neueste zuerst', eveCands(eI, 60, { e4: 1 }, { muted: { stumm: 1 }, muteWords: ['Dschungelcamp'], off: { lesen: 1 } }).map(x => x.id).join(), 'e1');
+  t('Feierabend: je Lagebild beste zuerst, ohne Doppelte, hoechstens 2', JSON.stringify(eveGroup({ a: { lid: 'L1', k: 0.2 }, b: { lid: 'L1', k: 0.3 }, c: { lid: 'L1', k: 0.25 }, d: { lid: 'L1', k: 0.4 }, e: { lid: 'L2', k: 0.1 } },
+    [{ id: 'a', t: 'EZB senkt Zinsen erneut' }, { id: 'b', t: 'Fed bleibt hart' }, { id: 'c', t: 'Börse jubelt' }, { id: 'd', t: 'Die EZB senkt die Zinsen erneut' }, { id: 'e', t: 'X' }, { id: 'z', t: 'Y' }], 2)), '{"L1":["d","b"],"L2":["e"]}');
+  const eS = eveSpecs([lg({ id: 'L1', w: ['nvidia', 'schmuggel', 'china'] }), lg({ id: 'L2', w: ['x'] }), lg({ id: 'L3', state: 'rest', w: ['a', 'b'] })]);
+  t('Feierabend: Regeln fuer Android und schon Bekanntes', eS.map(x => x.id + ':' + x.min).join() + ' ' + eveKnown([{ t: 'Nvidia-Schmuggel: China ermittelt', f: 10 }, { t: 'Nvidia: Schmuggel nach China', f: 10 }, { t: 'Nvidia Schmuggel China alt', f: 1 }], eS, 5).join('|'), 'L1:2 nvidia schmuggel nach china');
+  t('Lagebild: Feierabend haengt an den Morgen-Eintrag an', (() => { const L = lg({ x: 'alt', tl: [{ d: '2026-12-10', x: 'Morgens.', ids: ['a'] }] }); lageApply(L, { neu: 'Abends.' }, '2026-12-10', ['b']); return L.tl.length + ' ' + L.tl[0].x + ' ' + L.tl[0].ids.join(''); })(), '1 Morgens. · Abends. ab');
+  t('Sonntag: Lagebilder mit Wendepunkten der Woche', sundayLagen([lg({ id: 'L1', tl: [{ d: '2026-12-01', x: 'a' }, { d: '2026-12-12', x: 'b' }] }), lg({ id: 'L2', tl: [{ d: '2026-12-01', x: 'a' }] }), lg({ id: 'L3', tl: [{ d: '2026-12-10', x: 'a' }, { d: '2026-12-13', x: 'b' }] })], '2026-12-13').map(x => x.L.id + ':' + x.week.length).join(), 'L3:2,L1:1');
+  const sO = { today: '2026-12-13', items: [{ id: 's1', t: 'Langer Text', l: 'https://a' }, { id: 's2', t: 'Gemocht', l: 'https://b' }, { id: 's3', t: 'Gelesen', l: 'https://c', readAt: 1 }, { id: 's4', t: 'Stark' }, { id: 's5', t: 'Schwach' }, { id: 's6', t: 'Alt', l: 'https://d' }],
+    tod: { days: { '2026-12-12': { id: 's1', min: 9 }, '2026-12-01': { id: 's6', min: 7 } } }, react: { s2: 1, s3: 1 }, sig: {},
+    eds: [{ date: '2026-12-12', ids: ['s2', 's3', 's4', 's5'], meta: { s4: { s: 3 }, s5: { s: 1 } } }, { date: '2026-12-02', ids: ['s6'], meta: {} }] };
+  t('Sonntag: Lesestoff – Text des Tages, 👍, Gelesenes zuletzt', sundayReads(sO).map(x => x.it.id + x.k).join(), 's1tod,s2up,s3up');
+  t('Sonntag: Quiz-Stoff – Gelesenes vor Starkem', quizItems(sO).map(x => x.id).join(), 's2,s3,s4,s5');
+  t('Quiz: Luecke – Zahl vor Name, keine Jahreszahl', [clozeTok('EZB senkt Leitzins auf 2,25 Prozent').w, clozeTok('2026: Nvidia überholt Microsoft').w, clozeTok('heute') === null].join('|'), '2,25 Prozent|Microsoft|true');
+  t('Quiz: falsche Zahlen', [numAlts('2,25 Prozent').join('/'), numAlts('8').join('/'), numAlts('1.000').length].join(' '), '3,38 Prozent/1,13 Prozent 12/4 0');
+  const qc = quizCloze([{ id: 'q1', t: 'EZB senkt Leitzins auf 2,25 Prozent' }, { id: 'q2', t: 'Bayern schlägt Leverkusen deutlich' }, { id: 'q3', t: 'ohne' }],
+    ['Merz trifft Macron', 'Dortmund verliert gegen Freiburg', 'Bayern schlägt Leverkusen deutlich'], 20261213);
+  t('Quiz: Lueckentext mit 3 Antworten, richtige dabei, fest gemischt', qc.map(q => q.q + ' [' + q.o.length + '] ' + q.o[q.a]).join(' | ') + ' ' + (JSON.stringify(quizCloze([{ id: 'q2', t: 'Bayern schlägt Leverkusen deutlich' }], ['Merz trifft Macron'], 7)) === JSON.stringify(quizCloze([{ id: 'q2', t: 'Bayern schlägt Leverkusen deutlich' }], ['Merz trifft Macron'], 7))),
+    'EZB senkt Leitzins auf … [3] 2,25 Prozent | Bayern schlägt … deutlich [3] Leverkusen true');
+  t('Quiz: Nano-Antwort gelesen, Unvollstaendiges faellt weg', JSON.stringify(parseQuiz('**FRAGE 1:** Wer senkt?\nA: Fed\nB) EZB\nC: BoJ\nRICHTIG: B\n\nFRAGE: Halb?\nA: x\nRICHTIG: A\n2. FRAGE: Wo?\nA: Rom\nB: Paris\nC: Wien\nRichtig: C (Wien)')), '[{"q":"Wer senkt?","o":["Fed","EZB","BoJ"],"a":1},{"q":"Wo?","o":["Rom","Paris","Wien"],"a":2}]');
   const fails = r.filter(x => x.indexOf('FAIL') === 0).length;
   console.log(r.join('\n') + '\n' + (r.length - fails) + '/' + r.length + ' OK');
   return r;
@@ -3222,6 +3626,7 @@ window.mbTests = function () {
 applyTheme();
 // Morgenausgabe: Android kennt Uhrzeit und Feeds; beim ersten Start von 2.0 einmal um Erlaubnis fuer die Benachrichtigung bitten
 syncMorning(!db.settings.askedNotify);
+radarScan(); syncEvening();   // 2.11: Termin-Radar aufraeumen, Feierabend-Wecker an Android
 syncWatch();   // 2.8: verfolgte Geschichten sind evtl. abgelaufen (makeEdition), Waechter-Stand an Android
 if (!db.settings.askedNotify && bridge && bridge.setMorning) { db.settings.askedNotify = true; saveAll(); }
 if (/[?&]debug=1/.test(location.search)) window.mbTests();
@@ -3229,7 +3634,10 @@ renderToday();
 // Morgens automatisch: noch keine Ausgabe von heute -> holen (ab 4 Uhr)
 if (!todayEd() && new Date().getHours() >= 4 && (bridge || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) && !/[?&]nofetch=1/.test(location.search)) refresh(true);
 else if (todayEd() && (bridge || /^(localhost|127.0.0.1)$/.test(location.hostname))) { prefetchTexts(todayEd()); if (!/[?&]nofetch=1/.test(location.search) && potd.day !== ymd(Date.now())) fetchPotd(false).then(p => { if (p) rerenderToday(); }); }   // Lesetexte nachholen (2.1), Bild des Tages (2.10)
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !todayEd() && !busy && (bridge || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) refresh(true); });
+// 2.11: nach 18 Uhr (Tipp auf die Benachrichtigung oder einfach Oeffnen) die Feierabend-Ausgabe holen
+const eveAuto = () => { if (eveDue(todayEd()) && !busy && (bridge || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) && !/[?&]nofetch=1/.test(location.search)) evening(false); };
+if (todayEd()) setTimeout(eveAuto, 800);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !todayEd() && !busy && (bridge || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) refresh(true); else if (!document.hidden) eveAuto(); });
 })();
 </script>
 </body>
