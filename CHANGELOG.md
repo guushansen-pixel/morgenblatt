@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.11.1 (2026-12-17)
+
+- **Feierabend-Ausgabe als eigene Ausgabe**: nach dem Holen zeigt „Heute“ nur noch sie (Kopfzeile „Feierabend-Ausgabe“):
+  je bewegtem Lagebild das Neue und die Meldungen, dazu „Seit heute früh“ mit den bis zu 5 wichtigsten neuen Meldungen,
+  die Termine von morgen und „Schönen Feierabend“. „Zur Morgenausgabe“ wechselt zurück, dort führt ein Balken wieder hin.
+- Feierabend-Ausgabe auch, wenn morgens nach 18 Uhr noch einmal aktualisiert wurde (zählt die erste Ausgabe des Tages);
+  „Holen“ geht nach der Uhrzeit immer.
+- Bild des Tages: der gewählte 👍/👎 ist jetzt sichtbar markiert.
+
 ## 2.11 (2026-12-17)
 
 **Termin-Radar, Feierabend-Ausgabe, Sonntagsausgabe.**
