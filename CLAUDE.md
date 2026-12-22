@@ -30,7 +30,7 @@ APK bauen über den Wrapper (Brücke `MbAndroid`, Schalter `-Online`):
 
 ```powershell
 cd "D:\claude code projects\morgenblatt"
-.\build.ps1 -VersionName "2.11.1" -VersionCode 21 -Release   # signiert -> dist\morgenblatt-<v>.apk
+.\build.ps1 -VersionName "2.11.2" -VersionCode 22 -Release   # signiert -> dist\morgenblatt-<v>.apk
 ```
 
 Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
@@ -132,6 +132,9 @@ Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
   `MbAndroid.setEvening` -> `MbEvening.java` (Wecker `eHour`, Regeln/Faltung wie MbWatch, Termine morgen). Sonntag (2.11):
   `sundayLagen`/`sundayReads`/`quizItems`/`clozeTok`/`numAlts`/`quizCloze`/`parseQuiz` (rein), `morgenblatt.sunday.v1`.
   Browser: `mbDebug.eve()`, `mbDebug.radar()`, `mbDebug.sunday()`. Benachrichtigung nur am Geraet testbar.
+- 2.11.2: `words()` merkt sich Ergebnisse (geteiltes Array, nie veraendern), `clusterItems` sucht ueber einen Wortindex. `makeEdition` gibt
+  `eve`, `was` (vor dem Aktualisieren schon durch) und `lagePrev` weiter. `trimItems` (rein) begrenzt den Vorrat. `deepNano(ed)` ist der
+  wiederaufnehmbare Nano-Teil von `deepen` (`NANO_TRY`, `el.err`). `MbWatch.clean`/`unescape` muss zu `stripHtml` passen (Bekanntes-Abgleich).
 - Adresse (2.5): Seite unter `https://appassets.androidplatform.net/www/` (`AssetHost.java`),
   erster Start über `www/migrate.html` (`MbMigrate.java`) – localStorage hängt an der Adresse.
   Fundus: `MbAndroid.fundusIndex` -> `content://com.daniel.fundus.index/cards`, `openFundus`.

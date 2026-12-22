@@ -301,7 +301,7 @@ const K = { topics: 'morgenblatt.topics.v1', sources: 'morgenblatt.sources.v1', 
   w: 'morgenblatt.weights.v1', react: 'morgenblatt.reactions.v1', set: 'morgenblatt.settings.v1', health: 'morgenblatt.health.v1', nums: 'morgenblatt.numbers.v1', follow: 'morgenblatt.follow.v1', texts: 'morgenblatt.texts.v1', sig: 'morgenblatt.signals.v1' };
 function load(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
 let storeFailed = false;
-function store(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { storeFailed = true; } }
+function store(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { if (!storeFailed) { storeFailed = true; console.warn('Speicher', k, e); setTimeout(() => toast('Speicher voll – Neues wird gerade nicht gemerkt'), 0); } } }
 const clone = o => JSON.parse(JSON.stringify(o));
 const H = 3600000, D = 86400000;
 function ymd(t) { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
@@ -401,20 +401,36 @@ function saveAll() { store(K.topics, db.topics); store(K.sources, db.sources); s
 const STOP = new Set(('der die das und oder aber den dem des ein eine einer eines einem einen nicht mit von für fuer auf aus bei nach über ueber unter vor zum zur ist sind war wird werden hat haben im in am an als auch so wie was wer wo es er sie wir ihr ich du sich noch nur schon mehr jetzt neue neuer neues heute gegen beim dass weil doch bis ohne seit diese dieser dieses alle kann soll will muss the a an and or of to in on for with at by from is are was were be as it its this that these those new how why what who after over into about your you his her their our more than just now says say said will can could would gets get').split(' '));
 function fold(s) { return String(s || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').normalize('NFD').replace(/[̀-ͯ]/g, ''); }
 /** Kommt das Wort/die Wortgruppe als ganzes Wort im Text vor? (Umlaute egal, Gross/klein egal) */
+let hwText = null, hwFold = '';          // derselbe Text wird gegen viele Stichwoerter geprueft: nur einmal falten
+const hwKeys = new Map();
 function hasWord(text, w) {
-  const t = ' ' + fold(text).replace(/[^a-z0-9&+-]+/g, ' ') + ' ', x = fold(w).replace(/[^a-z0-9&+-]+/g, ' ').trim();
-  return !!x && t.indexOf(' ' + x + ' ') >= 0;
+  if (text !== hwText) { hwFold = ' ' + fold(text).replace(/[^a-z0-9&+-]+/g, ' ') + ' '; hwText = text; }
+  let x = hwKeys.get(w);
+  if (x === undefined) { x = fold(w).replace(/[^a-z0-9&+-]+/g, ' ').trim(); if (hwKeys.size > 2000) hwKeys.clear(); hwKeys.set(w, x); }
+  return !!x && hwFold.indexOf(' ' + x + ' ') >= 0;
 }
+/** Titelwoerter (rein). Das Ergebnis wird gemerkt und geteilt: nicht veraendern. */
+const wordMemo = new Map();
 function words(title) {
+  const hit = wordMemo.get(title); if (hit) return hit;
   const out = [];
   fold(title).replace(/[^a-z0-9-]+/g, ' ').split(' ').forEach(w => { w = w.replace(/^-+|-+$/g, ''); if (w.length >= 4 && !STOP.has(w) && out.indexOf(w) < 0) out.push(w); });
+  if (wordMemo.size > 6000) wordMemo.clear();
+  wordMemo.set(title, out);
   return out;
 }
+/** Benannte HTML-Zeichen (&uuml;, &ndash; ...) entschluesseln; Unbekanntes wird ein Leerzeichen. */
+const entMemo = {};
+function namedEntity(m) {
+  if (!(m in entMemo)) { const ta = document.createElement('textarea'); ta.innerHTML = m; entMemo[m] = ta.value === m ? ' ' : ta.value; }
+  return entMemo[m];
+}
+const codeChar = n => { try { return String.fromCodePoint(n); } catch (e) { return ' '; } };   // auch Emojis (> 0xFFFF)
 function stripHtml(s) {
   return String(s || '').replace(/<!\[CDATA\[|\]\]>/g, '').replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ')
     .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>')
-    .replace(/&#(\d+);/g, (m, n) => String.fromCharCode(+n)).replace(/&#x([0-9a-f]+);/gi, (m, n) => String.fromCharCode(parseInt(n, 16))).replace(/&[a-z]+;/gi, ' ')
-    .replace(/\s+/g, ' ').trim();
+    .replace(/&#(\d+);/g, (m, n) => codeChar(+n)).replace(/&#x([0-9a-f]+);/gi, (m, n) => codeChar(parseInt(n, 16))).replace(/&[a-z][a-z0-9]*;/gi, namedEntity)
+    .replace(/[\u00ad\u200b]/g, '').replace(/\s+/g, ' ').trim();   // weiche Trennstriche stoeren die Wortsuche
 }
 /** Hoechstens zwei Saetze, hoechstens ~260 Zeichen. */
 function twoSentences(s) {
@@ -536,11 +552,19 @@ function similar(a, b) {
 }
 /** Gruppen bilden: [{best, also:[item]}]. Aehnlich = mind. 60 % der Woerter des kuerzeren Titels und mind. 3 gemeinsame, innerhalb 36 h. */
 function clusterItems(items) {
-  const groups = [];
+  const groups = [], byWord = new Map();   // Wort -> Gruppen, deren Vertreter es (irgendwann) im Titel hatte; spart den Vergleich jeder mit jedem
+  const index = (it, i) => words(it.t).forEach(w => { const l = byWord.get(w); if (!l) byWord.set(w, [i]); else if (l.indexOf(i) < 0) l.push(i); });
   items.forEach(it => {
-    const g = groups.find(g => Math.abs(g.best.d - it.d) < 36 * H && similar(g.best.t, it.t) >= 0.6 && words(g.best.t).filter(w => words(it.t).indexOf(w) >= 0).length >= 3);
-    if (g) { g.also.push(it); if ((it.s || '').length > (g.best.s || '').length && it.topic === g.best.topic) { g.also.push(g.best); g.also.splice(g.also.indexOf(it), 1); g.best = it; } }
-    else groups.push({ best: it, also: [] });
+    const A = words(it.t), cnt = new Map(); let gi = -1;
+    A.forEach(w => (byWord.get(w) || []).forEach(i => cnt.set(i, (cnt.get(i) || 0) + 1)));
+    cnt.forEach((n, i) => {
+      if (n < 3 || (gi >= 0 && i > gi)) return;
+      const b = groups[i].best, B = words(b.t), k = B.filter(w => A.indexOf(w) >= 0).length;
+      if (k >= 3 && k / Math.min(A.length, B.length) >= 0.6 && Math.abs(b.d - it.d) < 36 * H) gi = i;
+    });
+    const g = groups[gi];
+    if (g) { g.also.push(it); if ((it.s || '').length > (g.best.s || '').length && it.topic === g.best.topic) { g.also.push(g.best); g.also.splice(g.also.indexOf(it), 1); g.best = it; index(it, gi); } }
+    else { groups.push({ best: it, also: [] }); index(it, groups.length - 1); }
   });
   return groups;
 }
@@ -777,7 +801,7 @@ function profileText() {
 const bridge = window.MbAndroid || null;
 let fetchSeq = 0, preHits = 0; const pending = {};
 window.mbFetched = function (id, status) {
-  const p = pending[id]; if (!p) return; delete pending[id];
+  const p = pending[id]; if (!p) { if (status === 200 && bridge) bridge.takeFetched(id); return; } delete pending[id];   // zu spaet: Text trotzdem abholen, sonst bleibt er im Speicher
   if (status === 200) p.res(bridge.takeFetched(id)); else p.rej(new Error('HTTP ' + (status || 'Fehler')));
 };
 function getText(url, usePre) {
@@ -786,10 +810,26 @@ function getText(url, usePre) {
   if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return fetch('/proxy?url=' + encodeURIComponent(url)).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); });
   return Promise.reject(new Error('Kein Netzzugang (nur in der App)'));
 }
+/**
+ * Vorrat begrenzen (rein): was in Ausgaben steht oder in den letzten 60 Tagen bewertet wurde, bleibt immer; vom Rest
+ * 10 Tage und hoechstens max, neueste zuerst. Meldungen ohne Datum (nd) bleiben, solange die Quelle sie noch zeigt
+ * (present; "!quelle" = heute nicht erreichbar) - sonst kaemen sie nach 10 Tagen als neu zurueck.
+ */
+function trimItems(items, keep, react, present, now, max) {
+  const must = i => keep.has(i.id) || (react[i.id] != null && now - (i.f || i.d) < 60 * D);
+  let free = (max || 2500) - items.filter(must).length;
+  const ok = new Set();
+  for (let k = items.length - 1; k >= 0; k--) {
+    const i = items[k];
+    if (must(i)) ok.add(i.id);
+    else if ((now - (i.d || i.f) < 10 * D || (i.nd && (present.has(i.id) || present.has('!' + i.src)))) && free-- > 0) ok.add(i.id);
+  }
+  return items.filter(i => ok.has(i.id));
+}
 async function fetchAll(onProgress, usePre) {
   preHits = 0;
   const srcs = db.sources.filter(s => s.on && !(topicById(s.topic) || {}).off);
-  let done = 0, ok = 0; const now = Date.now(), known = new Set(db.items.map(i => i.id)); let added = 0, paid = 0;
+  let done = 0, ok = 0; const now = Date.now(), known = new Set(db.items.map(i => i.id)), present = new Set(); let added = 0, paid = 0;
   const queue = srcs.slice();
   async function worker() {
     while (queue.length) {
@@ -806,21 +846,22 @@ async function fetchAll(onProgress, usePre) {
           if (x.pay && !/mainpost\.de/.test(src.url) && !db.settings.showPaid) { paid++; return; }
           if (x.d && now - x.d > 10 * D) return;   // alte Podcast-Folgen u. a.: wuerden sofort wieder aufgeraeumt
           const id = hashId(x.l);
+          present.add(id);
           if (known.has(id)) return;
           known.add(id); added++; n++;
-          db.items.push({ id, t: x.t, s: x.s, l: x.l, src: src.id, topic: src.topic, d: x.d || (first ? now - 40 * H : now), f: now, pod: x.pod || undefined, img: x.img || undefined });
+          db.items.push({ id, t: x.t, s: x.s, l: x.l, src: src.id, topic: src.topic, d: x.d || (first ? now - 40 * H : now), nd: x.d ? undefined : 1, f: now, pod: x.pod || undefined, img: x.img || undefined });
         });
         const ph = db.health[src.id] || {};
         db.health[src.id] = { ok: true, at: now, n: list.length, since: ph.since || now, lastNew: n ? now : (ph.lastNew || ph.since || now) };
         ok++;
-      } catch (e) { const ph = db.health[src.id] || {}; db.health[src.id] = { ok: false, at: now, err: String(e.message || e).slice(0, 60), since: ph.since || now, lastNew: ph.lastNew, failSince: ph.ok === false ? (ph.failSince || ph.at || now) : now }; }
+      } catch (e) { present.add('!' + src.id); const ph = db.health[src.id] || {}; db.health[src.id] = { ok: false, at: now, err: String(e.message || e).slice(0, 60), since: ph.since || now, lastNew: ph.lastNew, failSince: ph.ok === false ? (ph.failSince || ph.at || now) : now }; }
       done++; onProgress && onProgress(done, srcs.length);
     }
   }
   await Promise.all([0, 1, 2, 3, 4, 5].map(worker));
-  // Vorrat begrenzen: 10 Tage, hoechstens 2500 Meldungen; bewertete und in Ausgaben bleiben
-  const keep = new Set(); db.eds.slice(-14).forEach(e => e.ids.concat(e.more || []).forEach(id => keep.add(id)));
-  db.items = db.items.filter(i => keep.has(i.id) || db.react[i.id] || now - (i.d || i.f) < 10 * D).slice(-2500);
+  const keep = new Set(); db.eds.slice(-14).forEach(e => e.ids.concat(((e.eve || {}).ids || [])).forEach(id => keep.add(id)));
+  Object.values(tod.days).forEach(p => { if (p.id) keep.add(p.id); });
+  db.items = trimItems(db.items, keep, db.react, present, now);
   saveAll();
   if (usePre && bridge && bridge.clearPrefetch) bridge.clearPrefetch();
   return { ok, total: srcs.length, added, paid, pre: preHits };
@@ -992,7 +1033,9 @@ function parseCoingecko(j) {
 function parseYahoo(j, name, cur) {
   const m = j && j.chart && j.chart.result && j.chart.result[0] && j.chart.result[0].meta;
   if (!m || m.regularMarketPrice == null) return null;
-  const prev = m.chartPreviousClose || m.previousClose;
+  // chartPreviousClose ist der Schluss vor dem ganzen Abruf-Zeitraum (5 Tage) - fuer die Tagesveraenderung zaehlt der vorletzte Tagesschluss
+  const cl = (((j.chart.result[0].indicators || {}).quote || [])[0] || {}).close || [], days = cl.filter(v => v != null);
+  const prev = days.length >= 2 ? days[days.length - 2] : m.previousClose || m.chartPreviousClose;
   const ch = m.regularMarketChangePercent != null ? m.regularMarketChangePercent : prev ? (m.regularMarketPrice / prev - 1) * 100 : 0;
   return { n: name, v: m.regularMarketPrice, ch, cur };
 }
@@ -1204,23 +1247,25 @@ function pickTod(cands, mins) {
   const best = ok(TOD_MIN)[0] || ok(3)[0];
   return best ? { id: best.c.it.id, min: mins[best.c.it.id], why: best.c.why.slice(0, 3) } : null;
 }
-let todRun = 0;
+let todRun = 0, todTry = 0;
 async function textOfDay(ed) {
   const day = ymd(Date.now());
   if (todRun || db.settings.tod === false || !ed || ed.date !== day) return;
   const cur = tod.days[day];
   if (cur && (cur.none || db.items.some(i => i.id === cur.id))) { if (cur.id) todGerman(cur); return; }
-  todRun = 1;
+  if (Date.now() - todTry < 10 * 60000) return;   // ohne Netz nicht bei jedem Zeichnen neu versuchen
+  todRun = 1; todTry = Date.now(); let failed = 0;
   try {
     const ex = {}; ed.ids.forEach(id => { ex[id] = 1; }); tod.seen.forEach(id => { ex[id] = 1; });
     const cands = todCandidates(db.items, db.w, db.topics, { now: Date.now(), ex, react: db.react, muted: mutedMap(), muteWords: db.settings.muteWords }).slice(0, 5), mins = {};
     await Promise.all(cands.map(async c => {
       let t = texts[c.it.id];
-      if (!t || !t.x) { try { const h = await getText(c.it.l), x = TOD_PAY.test(h) ? '' : articleText(h, 40000); t = texts[c.it.id] = { at: Date.now(), x: x.length >= 400 ? x : '' }; } catch (e) { t = null; } }
+      if (!t || !t.x) { try { const h = await getText(c.it.l), x = TOD_PAY.test(h) ? '' : articleText(h, 40000); t = texts[c.it.id] = { at: Date.now(), x: x.length >= 400 ? x : '' }; } catch (e) { t = null; failed++; } }
       if (t && t.x) mins[c.it.id] = readMin(t.x);
     }));
     store(K.texts, texts);
     const p = pickTod(cands, mins);
+    if (!p && failed) return;   // Netzfehler: heute spaeter nochmal, nicht "keiner" merken
     tod.days[day] = p || { none: 1, at: Date.now() };
     if (p) { tod.seen.push(p.id); tod.seen = tod.seen.slice(-120); }
     Object.keys(tod.days).forEach(k => { if (Date.parse(k) < Date.now() - 14 * D) delete tod.days[k]; });
@@ -1350,6 +1395,11 @@ function makeEdition(mode) {
   db.eds = db.eds.filter(e => !(e.date === t && e.by !== 'claude'));
   const ed = { date: t, at: Date.now(), ids: r.ids, more: r.more, meta: r.meta, by: 'feeds', seen, mag: mag ? 1 : undefined,
     prevAt: mode === 'refresh' && prev ? prev.at : 0, first: prev ? prev.first || prev.at : Date.now() };   // 2.11.1: first = erste Ausgabe des Tages (Feierabend)
+  if (prev) {   // 2.11.2: was an diesem Tag schon war, geht beim Aktualisieren nicht verloren
+    if (prev.eve) ed.eve = prev.eve;
+    if (prev.done || prev.was) ed.was = prev.done ? { done: prev.done, readMs: prev.readMs } : prev.was;
+    const pl = prev.lage || prev.lagePrev; if (pl) ed.lagePrev = { neu: Object.assign({}, (prev.lagePrev || {}).neu, pl.neu), still: pl.still || {} };
+  }
   db.eds.push(ed); db.eds = db.eds.slice(-60); saveAll();
   return ed;
 }
@@ -1364,6 +1414,7 @@ async function refresh(rebuild) {
     const r = await fetchAll((d, n) => { const b = $('pbar'); if (b) b.style.width = Math.round(d / n * 100) + '%'; }, usePre);
     if (pNum) await pNum;
     await pPic;
+    if (!r.ok) throw new Error('keine Quelle erreichbar, bitte Netz prüfen');   // 2.11.2: ohne Netz keine leere Ausgabe bauen
     const ed = makeEdition(todayEd() && !rebuild ? 'refresh' : 'fresh');
     radarScan(); syncEvening();   // 2.11
     syncWatch(); try { if (bridge && bridge.watchClear) bridge.watchClear(); } catch (e) { }   // 2.8: Waechter-Treffer sind jetzt in der Ausgabe
@@ -1412,6 +1463,7 @@ async function embInit() {
     const w = EMB.wait.get(m.id); if (!w) return; EMB.wait.delete(m.id);
     if (m.error) w.rej(new Error(m.error)); else w.res(m);
   };
+  EMB.w.onerror = () => { EMB.st = 'fehler'; EMB.wait.forEach(w => w.rej(new Error('Bedeutungsmodell startet nicht'))); EMB.wait.clear(); };   // sonst wartet das Gedaechtnis ewig
   EMB.st = 'bereit'; return EMB.st;
 }
 function embed(texts) {
@@ -1626,7 +1678,9 @@ function loadFundus() {
 const deepRun = {}, deepState = { msg: '' };
 function deepMsg(m) { deepState.msg = m; const el = $('deep-msg'); if (el) el.textContent = m; else rerenderToday(); }
 function rerenderToday() { if ($('s-today').classList.contains('active') && !viewEd) { const y = window.scrollY; renderToday(); window.scrollTo(0, y); } }
+const NANO_TRY = 3, nanoAt = {};   // je Meldung/Lagebild hoechstens 3 Versuche, je Ausgabe alle 10 Minuten einer (oder beim Zurueckkommen in die App)
 async function deepen(ed) {
+  if (ed && ed.deep && ed.deep.done && ed.by !== 'claude' && !viewEd && db.settings.memory !== false) { deepNano(ed); return; }   // 2.11.2: Rest nachholen
   if (!ed || ed.by === 'claude' || viewEd || db.settings.memory === false || deepRun[ed.at] || (ed.deep && ed.deep.done)) return;
   deepRun[ed.at] = 1;
   if (await embInit() !== 'bereit') return;
@@ -1679,25 +1733,38 @@ async function deepen(ed) {
     try { lageStep(ed, P.filter(x => x.inEd && x.v), ref, today); } catch (e) { console.warn('Lagebilder', e); }
     deep.done = 1; saveAll(); deepMsg('');
     publishNews();
-    // 8) Gemini Nano: Lagebilder fortschreiben, was ist neu, worin unterscheiden sich die Quellen
-    if (!Nano.ready()) return;
-    await lageNano(ed, today);
-    for (const id of Object.keys(deep.known)) {
-      const it = itemById(id, ed); if (!it) continue;
-      const k = deep.known[id];
-      try { const r = parseNovelty(await Nano.prompt(noveltyPrompt(it, [{ t: k.t, s: k.s }]))); if (r.nothing) deep.nothing[id] = 1; else deep.neu[id] = r.neu; }
-      catch (e) { if (k.k >= MEM_NEAR) deep.nothing[id] = 1; }
-      saveAll(); rerenderToday();
-    }
-    for (const id of Object.keys(deep.also)) {
-      const list = [itemById(id, ed)].concat(deep.also[id].map(o => itemById(o, ed))).filter(Boolean);
-      if (list.length < 2 || new Set(list.map(it => it.src)).size < 2) continue;
-      try { const out = String(await Nano.prompt(viewPrompt(list.slice(0, 4)))).trim(); if (out) deep.view[id] = out.replace(/^\s*[-*•]\s*/gm, '').replace(/\n+/g, ' ').slice(0, 260); } catch (e) { }
-      saveAll(); rerenderToday();
-    }
+    await deepNano(ed);
   } catch (e) {
     deepMsg('');
     console.warn('Gedächtnis', e);
+  }
+}
+/**
+ * 8) Gemini Nano: Lagebilder fortschreiben, was ist neu, worin unterscheiden sich die Quellen. Seit 2.11.2 eigener
+ * Schritt: war Nano noch nicht bereit oder wurde die App mittendrin verlassen, geht es beim naechsten Mal weiter.
+ */
+async function deepNano(ed) {
+  const deep = ed.deep, key = ed.at;
+  if (!Nano.ready() || Date.now() - (nanoAt[key] || 0) < 10 * 60000) return;
+  nanoAt[key] = Date.now();
+  const tries = deep.tries = deep.tries || {}, may = k => (tries[k] || 0) < NANO_TRY;
+  await lageNano(ed, ed.date);
+  if (ed.eve) await lageNano(ed.eve, ed.date);
+  for (const id of Object.keys(deep.known)) {
+    if (deep.neu[id] || deep.nothing[id] || !may('n' + id)) continue;
+    const it = itemById(id, ed); if (!it) continue;
+    const k = deep.known[id];
+    try { const r = parseNovelty(await Nano.prompt(noveltyPrompt(it, [{ t: k.t, s: k.s }]))); if (r.nothing) deep.nothing[id] = 1; else deep.neu[id] = r.neu; }
+    catch (e) { tries['n' + id] = (tries['n' + id] || 0) + 1; if (k.k >= MEM_NEAR) deep.nothing[id] = 1; }
+    saveAll(); rerenderToday();
+  }
+  for (const id of Object.keys(deep.also)) {
+    if (deep.view[id] !== undefined || !may('v' + id)) continue;
+    const list = [itemById(id, ed)].concat(deep.also[id].map(o => itemById(o, ed))).filter(Boolean);
+    if (list.length < 2 || new Set(list.map(it => it.src)).size < 2) continue;
+    try { deep.view[id] = String(await Nano.prompt(viewPrompt(list.slice(0, 4)))).trim().replace(/^\s*[-*•]\s*/gm, '').replace(/\n+/g, ' ').slice(0, 260); }
+    catch (e) { tries['v' + id] = (tries['v' + id] || 0) + 1; }
+    saveAll(); rerenderToday();
   }
 }
 function deepHtml(ed) {
@@ -1839,7 +1906,7 @@ function bindArts(ed) {
 let openedAt = Date.now();
 /** Tage in Folge, an denen eine Ausgabe zu Ende gelesen wurde (bis heute oder gestern). Rein. */
 function readStreak(eds, today) {
-  const days = {}; eds.forEach(e => { if (e.done) days[e.date] = 1; });
+  const days = {}; eds.forEach(e => { if (e.done || e.was) days[e.date] = 1; });
   let n = 0; const d = new Date(today + 'T12:00:00');
   if (!days[today]) d.setDate(d.getDate() - 1);
   while (days[ymd(d.getTime())]) { n++; d.setDate(d.getDate() - 1); }
@@ -1860,9 +1927,10 @@ function healthText(ed, items, react, sig) {
   const d = new Date(ed.date + 'T12:00:00'), wd = WD[d.getDay()].slice(0, 2);
   const read = items.filter(it => sig[it.id] && /[re]/.test(sig[it.id].t)).length, rated = items.filter(it => react[it.id] != null).length;
   const t0 = new Date(ed.at), at = String(t0.getHours()).padStart(2, '0') + ':' + String(t0.getMinutes()).padStart(2, '0');
-  const min = ed.done ? Math.max(1, Math.round(ed.readMs / 60000)) : 0;
-  const j = { date: ed.date, ausgabe: at, durch: !!ed.done, min, meldungen: items.length, gelesen: read, bewertet: rated };
-  return 'MORGENBLATT ' + ed.date + ' (' + wd + ') | Ausgabe ' + at + ' | ' + (ed.done ? 'durch in ' + min + ' min' : 'nicht zu Ende') + ' | ' + items.length + ' Meldungen | ' + read + ' Artikel gelesen | ' + rated + ' bewertet\n' +
+  const fin = ed.done ? ed : ed.was;   // was: vor dem Aktualisieren schon durch
+  const min = fin ? Math.max(1, Math.round(fin.readMs / 60000)) : 0;
+  const j = { date: ed.date, ausgabe: at, durch: !!fin, min, meldungen: items.length, gelesen: read, bewertet: rated };
+  return 'MORGENBLATT ' + ed.date + ' (' + wd + ') | Ausgabe ' + at + ' | ' + (fin ? 'durch in ' + min + ' min' : 'nicht zu Ende') + ' | ' + items.length + ' Meldungen | ' + read + ' Artikel gelesen | ' + rated + ' bewertet\n' +
     'MORGENBLATT-JSON-START\n' + JSON.stringify(j) + '\nMORGENBLATT-JSON-ENDE';
 }
 function sendHealth(ed) {
@@ -2194,10 +2262,10 @@ function lageSpeech(L) {
 /** Zeilen fuer „Lage heute“ (rein): je beruehrtem Lagebild das Neue, „nichts Neues“ oder den letzten Titel. */
 function lageLines(el, lagen, today) {
   if (!el) return [];
-  const lids = []; Object.values(el.by || {}).forEach(lid => { if (lids.indexOf(lid) < 0) lids.push(lid); });
+  const lids = []; Object.values(el.by || {}).concat(Object.keys(el.neu || {}).filter(lid => el.neu[lid])).forEach(lid => { if (lids.indexOf(lid) < 0) lids.push(lid); });
   return lids.map(lid => lagen.find(L => L.id === lid)).filter(Boolean).map(L => {
     const todo = (el.todo || {})[L.id];
-    return { id: L.id, t: L.t, neu: (el.neu || {})[L.id] || '', still: !!(el.still || {})[L.id] || !todo, n: todo ? todo.length : 0, fresh: !!today && ymd(L.at) === today };
+    return { id: L.id, t: L.t, neu: (el.neu || {})[L.id] || '', still: !!(el.still || {})[L.id] || !todo, err: ((el.err || {})[L.id] || 0) > 0, n: todo ? todo.length : 0, fresh: !!today && ymd(L.at) === today };
   }).sort((a, b) => (b.neu ? 2 : b.n ? 1 : 0) - (a.neu ? 2 : a.n ? 1 : 0));
 }
 
@@ -2208,8 +2276,8 @@ function lageStep(ed, P, ref, today) {
   const asg = lageAssign(P.map(x => ({ id: x.id, v: x.v, b: x.b, t: x.it.t })), act, LAGE_THR);
   const el = ed.lage = { by: {}, k: {}, todo: {}, neu: {}, still: {}, sug: null };
   lageTake(ed, el, asg, P, today);
-  const prev = db.eds.filter(e => e !== ed && e.date === today && e.lage).pop();   // Aktualisieren am selben Tag: das Neue vom Morgen bleibt stehen
-  if (prev) Object.keys(prev.lage.neu || {}).concat(Object.keys(prev.lage.still || {})).forEach(lid => { if (el.todo[lid]) return; if ((prev.lage.neu || {})[lid]) el.neu[lid] = prev.lage.neu[lid]; else el.still[lid] = 1; });
+  const pl = ed.lagePrev; delete ed.lagePrev;   // Aktualisieren am selben Tag: das Neue vom Morgen bleibt stehen (makeEdition gibt es weiter)
+  if (pl) Object.keys(pl.neu || {}).concat(Object.keys(pl.still || {})).forEach(lid => { if (el.todo[lid]) return; if ((pl.neu || {})[lid]) el.neu[lid] = pl.neu[lid]; else el.still[lid] = 1; });
   lageTidy(lage.list, today);
   try {
     const st = lageCandidates(memStories([...MEMDB.map.values()], ymd(Date.parse(today + 'T12:00:00') - 13 * D), MEM_STORY), lage.list, lage.skip, LAGE_DAYS)[0];
@@ -2235,10 +2303,15 @@ function lageTake(ed, el, asg, P, today) {
     if (L.tl.length > LAGE_TL && !Nano.ready()) lageFold(L, '');
   });
 }
+const lageBusy = new WeakSet();
 async function lageNano(ed, today) {
-  const el = ed.lage; if (!el || !Nano.ready()) return;
-  for (const lid of Object.keys(el.todo)) {
-    if (el.neu[lid] || el.still[lid]) continue;
+  const el = ed.lage; if (!el || !Nano.ready() || lageBusy.has(el)) return;
+  lageBusy.add(el);
+  try { await lageNanoRun(ed, el, today); } finally { lageBusy.delete(el); }
+}
+async function lageNanoRun(ed, el, today) {
+  for (const lid of Object.keys(el.todo || {})) {
+    if (el.neu[lid] || el.still[lid] || ((el.err || {})[lid] || 0) >= NANO_TRY) continue;
     const L = lageById(lid); if (!L) continue;
     const news = el.todo[lid].map(id => itemById(id, ed)).filter(Boolean).map(it => ({ t: it.t, s: it.sum || it.s, src: srcName(it) }));
     try {
@@ -2248,12 +2321,14 @@ async function lageNano(ed, today) {
         el.todo[lid].forEach(id => { if (ed.deep && ed.deep.nothing) ed.deep.nothing[id] = 1; });
         const last = L.tl[L.tl.length - 1];   // reiner Titel-Eintrag nur aus diesen Meldungen: weg
         if (last && last.raw && last.d === today && last.ids.every(id => el.todo[lid].indexOf(id) >= 0)) L.tl.pop();
-      } else { lageApply(L, r, today, el.todo[lid], false); el.neu[lid] = r.neu || ''; }
+      } else if (r.nothing) el.still[lid] = 1;   // noch ohne Stand und trotzdem nichts: Titel in der Zeitleiste reicht
+      else { lageApply(L, r, today, el.todo[lid], false); el.neu[lid] = r.neu || (r.stand || '').split(/(?<=[.!?])\s+/)[0]; }
+      if (el.err) delete el.err[lid];
       if (L.tl.length > LAGE_TL) {
         let tx = ''; try { tx = String(await Nano.prompt(lageFoldPrompt(L.tl.slice(0, 4)))).replace(/^\s*[-*•]\s*/gm, '').replace(/\s+/g, ' ').trim().slice(0, 300); } catch (e) { }
         lageFold(L, tx);
       }
-    } catch (e) { el.still[lid] = 1; }
+    } catch (e) { el.err = el.err || {}; el.err[lid] = (el.err[lid] || 0) + 1; }   // Fehler ist nicht "nichts Neues": spaeter nochmal
     saveLage(); saveAll(); rerenderToday();
   }
 }
@@ -2302,7 +2377,7 @@ function lageTodayHtml(ed) {
   const lines = lageLines(el, lage.list, ymd(Date.now())).slice(0, LAGE_MAX), busy = Nano.ready();
   if (!lines.length && !el.sug) return '';
   return '<div class="glance lage"><h4>Lage heute</h4>' + lines.map(l => '<a href="#" data-lage="' + l.id + '"><span>🗺 Lage</span><b class="grow" style="font-weight:600">' + esc(l.t) + '</b></a>' +
-    '<div class="lx small">' + (l.neu ? '<b>neu:</b> ' + esc(l.neu) : l.fresh && l.still ? '<span class="muted">heute angelegt</span>' : l.still ? '<span class="muted">nichts Neues</span>' : busy ? '<span class="muted">✨ Gemini Nano schreibt fort …</span>' : '<span class="muted">' + l.n + (l.n === 1 ? ' neue Meldung' : ' neue Meldungen') + '</span>') + '</div>').join('') +
+    '<div class="lx small">' + (l.neu ? '<b>neu:</b> ' + esc(l.neu) : l.fresh && l.still ? '<span class="muted">heute angelegt</span>' : l.still ? '<span class="muted">nichts Neues</span>' : busy && !l.err ? '<span class="muted">✨ Gemini Nano schreibt fort …</span>' : '<span class="muted">' + l.n + (l.n === 1 ? ' neue Meldung' : ' neue Meldungen') + '</span>') + '</div>').join('') +
     (el.sug ? '<div class="lsug small"><div>Neues Lagebild? <b>' + esc(el.sug.t) + '</b> <span class="muted">(an ' + el.sug.days + ' Tagen in deiner Zeitung)</span></div><div class="row" style="margin-top:6px"><button class="small grow" data-lsug="1">🗺 Anlegen</button><button class="small ghost grow" data-lsug="0">Nein danke</button></div></div>' : '') +
     '</div>';
 }
@@ -2406,8 +2481,9 @@ function radarDates(text, ref) {
   while ((m = reB.exec(x))) mk(+m[3] || 0, RADAR_MON[m[1]], +m[2]);
   const reC = /(?:^|[^\d.,])(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})?(?!\d)/g;
   while ((m = reC.exec(x))) mk(+m[3] || 0, +m[2], +m[1]);
-  const reD = new RegExp(' (?:am|ab|on|this|kommenden|naechsten|next|diesen|bis) (' + W + ')(?![a-z])', 'g');
-  while ((m = reD.exec(x))) add((RADAR_WD[m[1]] - r.getDay() + 7) % 7);
+  // „am Donnerstag“ in einer Meldung von Freitag oder Samstag ist fast immer der vergangene: 5 und 6 Tage voraus zaehlen nur mit „kommenden/naechsten/bis/ab“
+  const reD = new RegExp(' (am|ab|on|this|kommenden|naechsten|next|diesen|bis) (' + W + ')(?![a-z])', 'g');
+  while ((m = reD.exec(x))) { const n = (RADAR_WD[m[2]] - r.getDay() + 7) % 7; if (n < 5 || /^(ab|kommenden|naechsten|next|bis)$/.test(m[1])) add(n); }
   if (/(?<!(?:am|guten|jeden|heute|den|der|ein|zum|vom|diesen|naechsten|vor) )\bmorgen\b|\btomorrow\b/.test(x)) add(1);
   if (/\buebermorgen\b/.test(x)) add(2);
   return out.filter((d, i) => out.indexOf(d) === i).sort();
@@ -2527,7 +2603,8 @@ async function evening(force) {
   eveBusy = true; busy = true;
   const st = $('status'); st.innerHTML = '🌆 Feierabend-Ausgabe: hole Nachrichten …<div class="bar"><i id="pbar"></i></div>';
   try {
-    await fetchAll((d, n) => { const b = $('pbar'); if (b) b.style.width = Math.round(d / n * 100) + '%'; }, false);
+    const fr = await fetchAll((d, n) => { const b = $('pbar'); if (b) b.style.width = Math.round(d / n * 100) + '%'; }, false);
+    if (!fr.ok) throw new Error('keine Quelle erreichbar, bitte Netz prüfen');   // sonst hiesse es „ruhig geblieben“
     const today = ed.date, since = ed.eve ? ed.eve.since : ed.at, off = {};
     db.topics.forEach(t => { if (t.off || t.read) off[t.id] = 1; });
     const cands = eveCands(db.items, since, shownMap(''), { off, muted: mutedMap(), muteWords: db.settings.muteWords });
@@ -2559,7 +2636,8 @@ async function evening(force) {
     ed.eve = eve; saveLage(); saveAll();
     if (ref) { try { await memPut(P.filter(x => sel[x.id] && x.v).map(x => memRec(x.it, today))); } catch (e) { } }
     radarScan(); syncEvening();
-    st.textContent = '🌆 Feierabend-Ausgabe ' + hm(eve.at) + ' · ' + cands.length + ' neue Meldungen seit ' + hm(since) + ', ' + (eve.ids.length ? eve.ids.length + ' davon zu deinen Lagebildern' : 'keine zu deinen Lagebildern');
+    const nLage = Object.keys(sel).length;
+    st.textContent = '🌆 Feierabend-Ausgabe ' + hm(eve.at) + ' · ' + cands.length + ' neue Meldungen seit ' + hm(since) + ', ' + (nLage ? nLage + ' davon zu deinen Lagebildern' : 'keine zu deinen Lagebildern');
     busy = false; eveBusy = false; eveView = true; rerenderToday(); window.scrollTo(0, 0);
     await lageNano(eve, today);
   } catch (e) { st.textContent = 'Feierabend-Ausgabe fehlgeschlagen: ' + e.message; }
@@ -2582,7 +2660,7 @@ function renderEvening(ed) {
     (lines.length ? lines.length + (lines.length === 1 ? ' Lagebild hat' : ' Lagebilder haben') + ' sich bewegt.' : lage.list.some(L => L.state === 'on') ? 'in deinen Lagebildern ist es ruhig geblieben.' : 'noch keine Lagebilder.') + '</p></div>';
   lines.forEach(l => {
     h += '<h2 class="ressort"><a href="#" data-lage="' + l.id + '" style="color:inherit;text-decoration:none">🗺 ' + esc(l.t) + '</a></h2>' +
-      (l.neu ? '<div class="neu"><b>Neu:</b> ' + esc(l.neu) + '</div>' : !l.still && nanoOn ? '<div class="muted small">✨ Gemini Nano schreibt das Lagebild fort …</div>' : '');
+      (l.neu ? '<div class="neu"><b>Neu:</b> ' + esc(l.neu) + '</div>' : !l.still && !l.err && nanoOn ? '<div class="muted small">✨ Gemini Nano schreibt das Lagebild fort …</div>' : '');
     Object.keys(eve.lage.by).filter(id => eve.lage.by[id] === l.id).map(id => itemById(id, eve)).filter(Boolean).forEach((it, i) => { h += articleHtml(it, eve, false, i === 0); });
   });
   if (top.length) { h += '<h2 class="ressort">Seit heute früh</h2>'; top.forEach((it, i) => { h += articleHtml(it, eve, false, i === 0); }); }
@@ -2594,6 +2672,7 @@ function renderEvening(ed) {
   $('eve-go').onclick = () => evening(true);
   $('eve-morning').onclick = () => { eveView = false; renderToday(); window.scrollTo(0, 0); };
   bindLage('#paper', ed); bindRadar('#paper'); bindArts(eve);
+  if (ed.deep && ed.deep.done) setTimeout(() => deepen(ed), 400);
 }
 
 // ---- Sonntagsausgabe: deine Woche in Lagebildern, Lesestoff und ein kleines Quiz zum Gelesenen
@@ -2889,7 +2968,7 @@ async function openReader(it) {
   sh.onscroll = () => { if (sh.scrollTop + sh.clientHeight >= sh.scrollHeight - 260) { sh.onscroll = null; signal(it, 'e'); } };
   signal(it, 'r');
   $('rd-x').onclick = () => closeModal();
-  it.readAt = Date.now(); saveAll(); const te = todayEd(); if (te && te.done && te.ids.indexOf(it.id) >= 0) sendHealth(te);
+  it.readAt = Date.now(); saveAll(); const te = todayEd(); if (te && (te.done || te.was) && te.ids.indexOf(it.id) >= 0) sendHealth(te);
 }
 function openLink(u) { const a = document.createElement('a'); a.href = u; a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); }
 function shareText(t) {
@@ -2912,9 +2991,9 @@ function copyText(t) {
 function janitor(sources, health, W, now) {
   const out = [];
   sources.filter(x => x.on && !(x.keepUntil > now)).forEach(x => {
-    const h = health[x.id] || {};
+    const h = health[x.id] || {}, quiet = (topicById(x.topic) || {}).read ? 21 : 7;   // Blogs schreiben oft nur einmal pro Woche
     if (h.ok === false && h.failSince && now - h.failSince >= 3 * D) out.push({ id: x.id, kind: 'dead', txt: 'seit ' + Math.floor((now - h.failSince) / D) + ' Tagen nicht erreichbar (' + (h.err || 'Fehler') + ')' });
-    else if (h.ok && h.since && now - h.since >= 7 * D && h.lastNew && now - h.lastNew >= 7 * D) out.push({ id: x.id, kind: 'sleep', txt: 'seit ' + Math.floor((now - h.lastNew) / D) + ' Tagen nichts Neues' });
+    else if (h.ok && h.since && now - h.since >= quiet * D && h.lastNew && now - h.lastNew >= quiet * D) out.push({ id: x.id, kind: 'sleep', txt: 'seit ' + Math.floor((now - h.lastNew) / D) + ' Tagen nichts Neues' });
     else if ((W.source[x.id] || 0) <= -1) out.push({ id: x.id, kind: 'dislike', txt: 'du klickst sie oft weg (' + String(W.source[x.id]).replace('.', ',') + ')' });
   });
   return out;
@@ -3438,12 +3517,13 @@ window.mbTests = function () {
   t('Signal: mit Daumen nichts', signalStep(null, 'f', true), 0);
   const Ws = { topic: {}, source: {}, word: {} }; learn(Ws, { topic: 'welt', src: 'nasa', t: 'Mars Rover findet Wasser' }, -1, 0.1, true);
   t('Uebersprungen: Ueberraschung ohne Rubrik-Abzug', Ws.topic.welt === undefined && Ws.source.nasa < 0, true);
+  const tvK = (d, h, m) => new Date(2026, 11, d, h, m).toISOString();   // Ortszeit, damit der Test in jeder Zeitzone gilt
   const skj = { channels: { sat1: { name: 'Sat.1 / Joyn', access: 'free' }, dazn: { name: 'DAZN', access: 'pay' } }, comps: { bl1: { name: '1. Bundesliga' }, ucl: { name: 'Champions League' } }, matches: [
-    { ko: '2026-12-18T19:30:00Z', comp: 'bl1', home: 'FC Bayern München', away: 'SV Werder Bremen', offers: [{ ch: 'sat1', c: 'DE' }], pay: {} },
-    { ko: '2026-12-18T20:00:00Z', comp: 'ucl', home: 'A', away: 'B', offers: [{ ch: 'sat1', c: 'BE' }], pay: { DE: ['DAZN 1 Bar Deutsch HD'] } },
-    { ko: '2026-12-18T20:00:00Z', comp: 'ucl', home: 'C', away: 'D', offers: [], pay: { DE: ['Amazon Prime Video'] } },
-    { ko: '2026-12-20T19:30:00Z', comp: 'bl1', home: 'E', away: 'F', offers: [{ ch: 'sat1', c: 'DE' }], pay: {} }] };
-  const tg = tvGames(skj, Date.parse('2026-12-18T06:00:00Z'));
+    { ko: tvK(18, 20, 30), comp: 'bl1', home: 'FC Bayern München', away: 'SV Werder Bremen', offers: [{ ch: 'sat1', c: 'DE' }], pay: {} },
+    { ko: tvK(18, 21, 0), comp: 'ucl', home: 'A', away: 'B', offers: [{ ch: 'sat1', c: 'BE' }], pay: { DE: ['DAZN 1 Bar Deutsch HD'] } },
+    { ko: tvK(18, 21, 0), comp: 'ucl', home: 'C', away: 'D', offers: [], pay: { DE: ['Amazon Prime Video'] } },
+    { ko: tvK(20, 20, 30), comp: 'bl1', home: 'E', away: 'F', offers: [{ ch: 'sat1', c: 'DE' }], pay: {} }] };
+  const tg = tvGames(skj, Date.parse(tvK(18, 7, 0)));
   t('Free-TV: nur DE frei oder Prime, nur heute', tg.length, 2);
   t('Free-TV: Zeile', /^Heute \d\d:30 · 1\. Bundesliga: FC Bayern München – SV Werder Bremen · Sat\.1 \(frei\)$/.test(tg[0].txt), true);
   t('Free-TV: Prime', /C – D · Prime Video$/.test(tg[1].txt), true);
@@ -3630,6 +3710,18 @@ window.mbTests = function () {
   t('Quiz: Lueckentext mit 3 Antworten, richtige dabei, fest gemischt', qc.map(q => q.q + ' [' + q.o.length + '] ' + q.o[q.a]).join(' | ') + ' ' + (JSON.stringify(quizCloze([{ id: 'q2', t: 'Bayern schlägt Leverkusen deutlich' }], ['Merz trifft Macron'], 7)) === JSON.stringify(quizCloze([{ id: 'q2', t: 'Bayern schlägt Leverkusen deutlich' }], ['Merz trifft Macron'], 7))),
     'EZB senkt Leitzins auf … [3] 2,25 Prozent | Bayern schlägt … deutlich [3] Leverkusen true');
   t('Quiz: Nano-Antwort gelesen, Unvollstaendiges faellt weg', JSON.stringify(parseQuiz('**FRAGE 1:** Wer senkt?\nA: Fed\nB) EZB\nC: BoJ\nRICHTIG: B\n\nFRAGE: Halb?\nA: x\nRICHTIG: A\n2. FRAGE: Wo?\nA: Rom\nB: Paris\nC: Wien\nRichtig: C (Wien)')), '[{"q":"Wer senkt?","o":["Fed","EZB","BoJ"],"a":1},{"q":"Wo?","o":["Rom","Paris","Wien"],"a":2}]');
+  // 2.11.2
+  t('Text: Umlaute und Emojis in CDATA', stripHtml('M&uuml;nchen &ndash; Gr&ouml;&szlig;e &#128512; Do&shy;nau'), 'München – Größe 😀 Donau');
+  t('Yahoo ohne Prozent: Vortag, nicht 5 Tage', Math.round(parseYahoo({ chart: { result: [{ meta: { regularMarketPrice: 110, chartPreviousClose: 50 }, indicators: { quote: [{ close: [60, null, 100, 110] }] } }] } }, 'X', '').ch), 10);
+  const ti = [{ id: 'e', d: now - 30 * D, f: now - 30 * D }, { id: 'r', d: now - 20 * D, f: now - 20 * D }, { id: 'o', d: now - 11 * D }, { id: 'n1', d: now - 12 * D, nd: 1 }, { id: 'n2', d: now - 12 * D, nd: 1, src: 'x' }, { id: 'n3', d: now - 12 * D, nd: 1, src: 'y' }, { id: 'a', d: now }, { id: 'b', d: now }, { id: 'c', d: now }];
+  t('Vorrat: Ausgaben und Daumen bleiben, Altes geht, Undatiertes solange es dasteht', trimItems(ti, new Set(['e']), { r: 1 }, new Set(['n1', '!y']), now).map(x => x.id).join(), 'e,r,n1,n3,a,b,c');
+  t('Vorrat: Obergrenze trifft nie die Ausgaben', trimItems(ti, new Set(['e']), { r: -1 }, new Set(), now, 4).map(x => x.id).join(), 'e,r,b,c');
+  t('Serie: durch vor dem Aktualisieren zaehlt', readStreak([{ date: '2026-12-07', done: 1 }, { date: '2026-12-08', was: { done: 1, readMs: 6e4 } }], '2026-12-08'), 2);
+  t('Health-OS: durch vor dem Aktualisieren', /durch in 6 min.*"durch":true,"min":6/s.test(healthText({ date: '2026-12-09', at: now, was: { done: 1, readMs: 6 * 60000 } }, [], {}, {})), true);
+  const fri = new Date(2026, 11, 18, 9).getTime();
+  t('Radar: „am Donnerstag“ in der Freitagsmeldung ist vorbei', [radarDates('Die EZB entschied am Donnerstag', fri).join(), radarDates('am kommenden Donnerstag', fri).join(), radarDates('am Montag', fri).join()].join('|'), '|2026-12-24|2026-12-21');
+  t('Lage: Neues vom Morgen bleibt nach Aktualisieren sichtbar', lageLines({ by: {}, todo: {}, neu: { L1: 'X' }, still: {} }, [lg({})]).map(l => l.neu).join(), 'X');
+  t('Doppelte: Reihenfolge und Vertreter wie beim direkten Vergleich', clusterItems([A, C, B, Object.assign({}, A, { id: 'a2', d: now - 40 * H }), Object.assign({}, B, { id: 'b2', s: '' })]).map(g => g.best.id + ':' + g.also.map(x => x.id)).join('|'), 'b:a,b2|c:|a2:');
   const fails = r.filter(x => x.indexOf('FAIL') === 0).length;
   console.log(r.join('\n') + '\n' + (r.length - fails) + '/' + r.length + ' OK');
   return r;
@@ -3664,7 +3756,7 @@ else if (todayEd() && (bridge || /^(localhost|127.0.0.1)$/.test(location.hostnam
 // 2.11: nach 18 Uhr (Tipp auf die Benachrichtigung oder einfach Oeffnen) die Feierabend-Ausgabe holen
 const eveAuto = () => { if (eveDue(todayEd()) && !busy && (bridge || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) && !/[?&]nofetch=1/.test(location.search)) evening(false); };
 if (todayEd()) setTimeout(eveAuto, 800);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !todayEd() && !busy && (bridge || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) refresh(true); else if (!document.hidden) eveAuto(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !todayEd() && !busy && (bridge || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) refresh(true); else if (!document.hidden) { eveAuto(); const ed = todayEd(); if (ed && ed.deep && ed.deep.done) { delete nanoAt[ed.at]; setTimeout(() => deepen(ed), 1500); } } });
 })();
 </script>
 </body>

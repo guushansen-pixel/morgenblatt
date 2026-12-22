@@ -130,6 +130,10 @@ public class MbWatch extends BroadcastReceiver {
         }
         ex.shutdown();
         ex.awaitTermination(45, TimeUnit.SECONDS);
+        ex.shutdownNow();
+        boolean any = false;
+        for (String x : texts) if (x != null) { any = true; break; }
+        if (!any) return;   // ohne Netz nichts merken: sonst gaelte eine neue Regel als vorbereitet und meldete beim naechsten Lauf alte Meldungen
 
         Set<String> primed = new HashSet<>(p.getStringSet("primed", new HashSet<>()));
         JSONArray seenArr = new JSONArray(p.getString("seen", "[]"));
@@ -205,10 +209,38 @@ public class MbWatch extends BroadcastReceiver {
         return x.replaceAll("[^a-z0-9-]+", " ");
     }
 
+    /** Titel wie stripHtml in index.html: ohne CDATA/Tags, HTML-Zeichen entschluesselt (sonst passt fold nicht zu dem der App). */
     static String clean(String s) {
-        return s.replace("<![CDATA[", "").replace("]]>", "").replaceAll("<[^>]+>", "")
-                .replace("&amp;", "&").replace("&quot;", "\"").replace("&#039;", "'").replace("&#39;", "'")
-                .replace("&lt;", "<").replace("&gt;", ">").replaceAll("^heise\\+\\s*\\|\\s*", "").replaceAll("\\s+", " ").trim();
+        boolean cdata = s.contains("<![CDATA[");
+        String x = s.replace("<![CDATA[", "").replace("]]>", "");
+        if (!cdata) x = unescape(x);          // XML-Ebene
+        x = unescape(x.replaceAll("<[^>]+>", " "));   // HTML-Ebene
+        return x.replaceAll("[\\u00ad\\u200b]", "").replaceAll("[\\s\\u00a0]+", " ").trim().replaceAll("(?i)^heise\\+\\s*\\|\\s*", "");
+    }
+
+    private static final Pattern ENTITY = Pattern.compile("&(#\\d{1,7}|#[xX][0-9a-fA-F]{1,6}|[a-zA-Z][a-zA-Z0-9]{1,7});");
+    private static final java.util.Map<String, String> NAMED = new java.util.HashMap<>();
+    static {
+        String[] n = {"amp", "&", "lt", "<", "gt", ">", "quot", "\"", "apos", "'", "nbsp", " ", "auml", "ä", "ouml", "ö", "uuml", "ü", "Auml", "Ä", "Ouml", "Ö", "Uuml", "Ü", "szlig", "ß",
+                "ndash", "–", "mdash", "—", "bdquo", "„", "ldquo", "“", "rdquo", "”", "sbquo", "‚", "lsquo", "‘", "rsquo", "’", "laquo", "«", "raquo", "»", "hellip", "…", "euro", "€", "shy", "",
+                "eacute", "é", "egrave", "è", "agrave", "à", "aacute", "á", "oacute", "ó", "iacute", "í", "ccedil", "ç", "ntilde", "ñ"};
+        for (int i = 0; i < n.length; i += 2) NAMED.put(n[i], n[i + 1]);
+    }
+
+    /** &amp;uuml;, &amp;#8222;, &amp;#x201E; -> Zeichen; Unbekanntes wird ein Leerzeichen. */
+    static String unescape(String s) {
+        if (s.indexOf('&') < 0) return s;
+        Matcher m = ENTITY.matcher(s);
+        StringBuffer out = new StringBuffer();
+        while (m.find()) {
+            String e = m.group(1), v = " ";
+            try {
+                if (e.charAt(0) != '#') v = NAMED.containsKey(e) ? NAMED.get(e) : " ";
+                else v = new String(Character.toChars(e.charAt(1) == 'x' || e.charAt(1) == 'X' ? Integer.parseInt(e.substring(2), 16) : Integer.parseInt(e.substring(1))));
+            } catch (Exception ignored) { }
+            m.appendReplacement(out, Matcher.quoteReplacement(v));
+        }
+        return m.appendTail(out).toString();
     }
 
     @SuppressWarnings("deprecation")

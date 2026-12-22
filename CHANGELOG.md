@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.11.2 (2026-12-22)
+
+Prüfrunde: Tempo und Fehler, keine neuen Funktionen.
+
+- **Viel schneller**: doppelte Meldungen werden über einen Wortindex gefunden statt jede mit jeder zu vergleichen. Mit vollem
+  Vorrat (2500 Meldungen, gedrosselter Prozessor) dauert eine Ausgabe 1,4 s statt 33 s, ein Daumen am Sonntag 0,7 s statt 23 s.
+- **Aktualisieren verliert nichts mehr**: Feierabend-Ausgabe, „Du bist durch“ (Serie, Health-OS) und das Neue vom Morgen in
+  „Lage heute“ bleiben am selben Tag erhalten.
+- **Ohne Netz** entsteht keine leere Morgen- oder Feierabend-Ausgabe mehr, beim nächsten Öffnen wird neu versucht. Auch der
+  Text des Tages wird dann nachgeholt.
+- **Gemini Nano macht weiter**: wurde die App mittendrin verlassen oder war Nano noch nicht bereit, holt sie den Rest nach.
+  Ein Nano-Fehler steht nicht mehr als „nichts Neues“ im Lagebild.
+- **Archiv**: die Obergrenze des Vorrats löscht keine Meldungen mehr, die in den letzten 14 Ausgaben stehen oder bewertet sind.
+  Meldungen ohne Datum (Webseiten ohne Feed) kommen nach 10 Tagen nicht als neu zurück.
+- **Umlaute**: `&uuml;` und ähnliche Zeichen in Anrissen werden richtig gelesen („München“ statt „M nchen“), auch Emojis.
+- **Wächter, Feierabend- und Morgen-Benachrichtigung** (Android): Zeichen wie `&#8222;` werden entschlüsselt, Bekanntes wird dadurch
+  zuverlässiger erkannt. Ein Lauf ohne Netz meldet danach keine alten Meldungen als neu.
+- Termin-Radar: „am Donnerstag“ in einer Meldung vom Freitag gilt als vergangen. Quellen-Hausmeister: Blogs erst nach 21 stillen Tagen.
+- Kurse: fehlt die Tagesveränderung bei Yahoo, zählt der Vortag statt des Stands vor 5 Tagen. Voller Speicher wird gemeldet.
+- Unverändert: Format der MORGENBLATT-Zeile. 9 neue Selbsttests (194), jetzt auch in der Zeitzone Tokio grün.
+
 ## 2.11.1 (2026-12-17)
 
 - **Feierabend-Ausgabe als eigene Ausgabe**: nach dem Holen zeigt „Heute“ nur noch sie (Kopfzeile „Feierabend-Ausgabe“):
