@@ -206,9 +206,7 @@ public class MbMorning extends BroadcastReceiver {
     static String firstTitle(String xml) {
         Matcher m = ITEM_TITLE.matcher(xml);
         if (!m.find()) return null;
-        String t = m.group(2).replace("<![CDATA[", "").replace("]]>", "").replaceAll("<[^>]+>", "")
-                .replace("&amp;", "&").replace("&quot;", "\"").replace("&#039;", "'").replace("&#39;", "'")
-                .replace("&lt;", "<").replace("&gt;", ">").replaceAll("^heise\\+\\s*\\|\\s*", "").replaceAll("\\s+", " ").trim();
+        String t = MbWatch.clean(m.group(2));
         if (t.isEmpty()) return null;
         return t.length() > 90 ? t.substring(0, 87) + "…" : t;
     }

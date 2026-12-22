@@ -131,6 +131,7 @@ public class MbEvening extends BroadcastReceiver {
             }
             ex.shutdown();
             ex.awaitTermination(45, TimeUnit.SECONDS);
+            ex.shutdownNow();
             Set<String> seen = new HashSet<>();
             for (String xml : texts) {
                 if (xml == null) continue;
