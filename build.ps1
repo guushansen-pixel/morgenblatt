@@ -82,7 +82,7 @@ $manifest = Replace-Once $manifest '</activity>' @'
 
         <!-- Morgenausgabe (seit 2.0): Alarm, Neustart und App-Update (MbMorning.java) -->
         <!-- Seit 2.6: Meldungsliste fuer Fundus (Signatur-Check im Provider) -->
-        <provider android:name=".MbNews" android:authorities="com.daniel.morgenblatt.news" android:exported="true" />
+        <provider android:name=".MbNews" android:authorities="${applicationId}.news" android:exported="true" />
         <receiver android:name=".MbMorning" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
