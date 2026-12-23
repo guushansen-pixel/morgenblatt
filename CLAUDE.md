@@ -30,7 +30,7 @@ APK bauen über den Wrapper (Brücke `MbAndroid`, Schalter `-Online`):
 
 ```powershell
 cd "D:\claude code projects\morgenblatt"
-.\build.ps1 -VersionName "2.11.2" -VersionCode 22 -Release   # signiert -> dist\morgenblatt-<v>.apk
+.\build.ps1 -VersionName "2.11.3" -VersionCode 23 -Release   # signiert -> dist\morgenblatt-<v>.apk
 ```
 
 Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
@@ -93,6 +93,7 @@ Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
   `fetchFF` cacht in `morgenblatt.ffcal.v1` (ForexFactory drosselt mit 429 / HTML-Seite).
 - Tagesform (2.4): `MbBridge.ouraMorning` fragt `content://com.daniel.healthlog.inbox/oura` (HealthLog 2.5),
   Antwort `window.mbOura`, Speicher `morgenblatt.oura.v1`; `formFacts` (rein), `formHtml`, `askOura`.
+  Seit 2.11.3 hängt `markLoose` (MbBridge) `schlaf_unvollstaendig` aus `.../history` (HealthLog 2.18, `row`) an die Tage; `formFacts` lässt sie weg.
 - Gedächtnis (2.5): `embed-worker.js` (aus Fundus), `EMB`/`embInit`/`embed`, IndexedDB `morgenblatt`
   Store `mem` (int8-Vektoren der gezeigten Meldungen, 14 Tage), `deepen(ed)` nach dem Rendern
   -> `ed.deep` {known, nothing, neu, also, view, fundus, fit}. Reine Teile: `sameStories`,

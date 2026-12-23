@@ -33,7 +33,7 @@ Cloud-KI.
 - **Wetter** (2.3): Bergtheim mit DWD-Warnungen in den Zahlen des Morgens.
 - **Wochenend-Magazin** (2.3): Sa/So weniger Meldungen, mehr zum Lesen und Hören.
 - **Quellen-Hausmeister** (2.3): schlägt tote oder ungeliebte Quellen zum Stummschalten vor.
-- **Tagesform** (2.4): Oura-Werte über HealthLog mit Kurzanalyse.
+- **Tagesform** (2.4): Oura-Werte über HealthLog mit Kurzanalyse. Nächte, die in HealthLog mit „Ring saß locker“ markiert sind, zählen nicht (2.11.3).
 - **Warum bewegt sich das?** und **Termine des Tages** (2.4): Kurse erklärt, Wirtschaftsdaten und Quartalszahlen.
 - **Gedächtnis** (2.5): Bekanntes klappt ein, nur das Neue bleibt; Doppeltes wird eins; Blickwinkel der Quellen.
 - **Fundus-Verbindung** (2.5): „passt zu deiner Notiz“; seit 2.6 auch umgekehrt („Neu in Morgenblatt“ in Fundus).

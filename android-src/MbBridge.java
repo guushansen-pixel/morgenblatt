@@ -288,8 +288,31 @@ public class MbBridge {
             try (android.database.Cursor c = activity.getContentResolver().query(android.net.Uri.parse("content://com.daniel.healthlog.inbox/oura"), null, null, null, null)) {
                 if (c != null && c.moveToFirst()) json = c.getString(0);
             } catch (Exception e) { json = "{\"error\":\"healthlog\"}"; }
+            json = markLoose(json);
             js("window.mbOura && window.mbOura(" + JSONObject.quote(json) + ")");
         }).start();
+    }
+
+    /**
+     * Seit 2.11.3: „Ring sass locker“ (HealthLog 2.18, Feld schlaf_unvollstaendig) aus HealthLogs Verlauf
+     * (.../history, Zeilen date/json mit "row") an die Oura-Tage haengen. Fehlt der Verlauf, bleibt alles wie es war.
+     */
+    private String markLoose(String json) {
+        try {
+            JSONObject o = new JSONObject(json), days = o.optJSONObject("days");
+            if (days == null || days.length() == 0) return json;
+            String since = null;
+            for (java.util.Iterator<String> it = days.keys(); it.hasNext(); ) { String k = it.next(); if (since == null || k.compareTo(since) < 0) since = k; }
+            try (android.database.Cursor c = activity.getContentResolver().query(android.net.Uri.parse("content://com.daniel.healthlog.inbox/history"), null, null, new String[] { since }, null)) {
+                while (c != null && c.moveToNext()) {
+                    JSONObject d = days.optJSONObject(c.getString(0));
+                    if (d == null) continue;
+                    JSONObject row = new JSONObject(c.getString(1)).optJSONObject("row");
+                    if (row != null && row.optBoolean("schlaf_unvollstaendig", false)) d.put("schlaf_unvollstaendig", true);
+                }
+            }
+            return o.toString();
+        } catch (Exception e) { return json; }
     }
 
     // ---- Gemini Nano (MbAi) -------------------------------------------------
