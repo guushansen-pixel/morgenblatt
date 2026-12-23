@@ -163,6 +163,8 @@ html[data-theme="dark"] .tag.cont { background: #1E2C48; color: #9DB8EE; } html[
 .art .sum.w5 div { margin-top: 2px; }
 .art .sum.w5 i { font-style: normal; font-weight: 700; }
 .ask input { font: inherit; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: inherit; min-width: 0; }
+.ask .rdm { font-size: 11px; background: var(--chip); border-radius: 999px; padding: 1px 7px; white-space: nowrap; }
+.ask summary { cursor: pointer; padding: 8px 0; font-weight: 600; }
 .ask .ans { margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: var(--bg); }
 .ask ol { padding-left: 18px; margin: 8px 0 0; } .ask li { margin: 6px 0; }
 .wk li { margin: 4px 0; } .wk ul { padding-left: 18px; margin: 6px 0; }
@@ -242,7 +244,8 @@ nav#tabs button.on { color: var(--acc); font-weight: 700; background: var(--chip
   <h2 class="sec">Frag deine Zeitung</h2>
   <div class="card ask">
     <div class="row"><input id="ask-q" class="grow" placeholder="z. B. Was war mit dem Nvidia-Schmuggel?" enterkeyhint="search"><button id="ask-go" class="primary small">Fragen</button></div>
-    <div class="muted small" style="margin-top:6px">Sucht in den Meldungen deiner Ausgaben der letzten 14 Tage – nach Bedeutung, auf dem Gerät.</div>
+    <div class="qkbar" id="ask-span" role="group" aria-label="Zeitraum" style="margin-top:8px"></div>
+    <div class="row" style="margin-top:8px"><div class="muted small grow">Sucht nach Bedeutung in dem, was in deinen Ausgaben stand, auf dem Gerät. Gelesenes steht vorn.</div><button id="ask-theme" class="small">📚 Themenseite</button></div>
     <div id="ask-out"></div>
   </div>
   <h2 class="sec">Lagebilder</h2>
@@ -382,6 +385,7 @@ const DEFAULT_SETTINGS = { size: 12, perTopic: 3, theme: 'auto', maxAgeH: 36, po
   muteWords: [], watch: true, watchWords: [],            // seit 2.8: Stummwoerter, Waechter tagsueber
   potd: 'mix', tod: true,                                 // seit 2.10: Bild des Tages (mix/nasa/wiki/off), Text des Tages
   quick: 0, fy: true,                                     // seit 2.13: Kurzausgabe in Minuten (0 = ganze Zeitung), Warum fuer dich
+  askSpan: 14,                                            // seit 2.14: Zeitraum der Frage in Tagen (14, 92, 0 = alles)
   sunday: true, evening: true, eHour: 18, radar: true };  // seit 2.11: Sonntagsausgabe, Feierabend-Ausgabe, Termin-Radar
 const SEED_VER = 3;       // 2 = Ueberraschungs-Pool, 3 = Lesestoff (2.10); neue Seed-Quellen und -Themen kommen per Migration dazu
 const PER_SOURCE = 2;     // hoechstens 2 Meldungen einer Quelle je Rubrik (Vielfalt)
@@ -1691,7 +1695,7 @@ async function memPut(recs) {
   await new Promise(res => { const tx = d.transaction('mem', 'readwrite'); recs.forEach(r => { const o = Object.assign({}, r); delete o.v; delete o.b; tx.objectStore('mem').put(o); MEMDB.map.set(r.id, r); }); tx.oncomplete = res; tx.onerror = res; });
 }
 // ---- Wissensspeicher (2.12): Store "arch" {id, q, t, s, l, src, topic, seen, at, r?, sg?, sum?, x?} – alles, was in deinen Ausgaben stand, ohne Frist.
-// Getrennt von "mem", damit Bekanntes und Doppeltes weiter nur 14 Tage zurueckschauen. x = Text, nur von Gelesenem. Gefragt wird er ab 2.14.
+// Getrennt von "mem", damit Bekanntes und Doppeltes weiter nur 14 Tage zurueckschauen. x = Text, nur von Gelesenem. Gefragt wird er seit 2.14 (askPool).
 const ARCH_X = 8000;
 /** Eintrag bauen (rein): it = Meldung, q = Vektor (Base64), old = vorhandener Eintrag, o = {r, sg, x}. Vorhandenes geht nie verloren. */
 function archRec(it, q, seen, src, old, o) {
@@ -1720,9 +1724,10 @@ function archSeed(d) {
 async function archSync() {
   if (db.settings.memory === false) return 0;
   await memLoad();
-  const want = new Map(), from = ymd(Date.now() - MEM_DAYS * D);
+  const want = new Map(), from = ymd(Date.now() - MEM_DAYS * D), gone = new Set(load('morgenblatt.arch.v1', {}).no || []);
   db.eds.filter(e => e.date >= from).forEach(e => e.ids.concat((e.eve || {}).ids || []).forEach(id => { const it = itemById(id, e); if (it && it.t && !want.has(id)) want.set(id, { it, seen: e.date }); }));
   MEMDB.map.forEach(m => { if (m.seen && !want.has(m.id)) want.set(m.id, { it: db.items.find(i => i.id === m.id) || m, seen: m.seen, src: m.src }); });
+  gone.forEach(id => want.delete(id));   // 2.14: geloescht bleibt geloescht
   const miss = [...want.values()].filter(w => !vecOf(w.it.id)).map(w => w.it), d = await idb();
   const old = await new Promise((res, rej) => { const o = new Map(), tx = d.transaction('arch'); want.forEach((w, id) => { tx.objectStore('arch').get(id).onsuccess = e => { if (e.target.result) o.set(id, e.target.result); }; }); tx.oncomplete = () => res(o); tx.onerror = () => rej(tx.error); });
   const need = miss.filter(it => !(old.get(it.id) || {}).q);
@@ -1734,11 +1739,57 @@ async function archSync() {
     if (!archSame(o, rec)) put.push(rec);
   });
   if (put.length) await new Promise((res, rej) => { const tx = d.transaction('arch', 'readwrite'); put.forEach(x => tx.objectStore('arch').put(x)); tx.oncomplete = res; tx.onerror = tx.onabort = () => rej(tx.error); });
+  if (put.length) archDrop();
   return put.length;
 }
 let archT = 0, archRun = Promise.resolve();
 function archSoon() { clearTimeout(archT); archT = setTimeout(() => { archRun = archRun.then(archSync).catch(e => console.warn('Wissensspeicher', e)); }, 3000); }
-async function archCount() { const d = await idb(); return new Promise((res, rej) => { const q = d.transaction('arch').objectStore('arch').count(); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); }
+// ---- Wissensspeicher lesen (2.14)
+const ARCHC = { list: null, gen: 0, t: 0 };
+function archDrop() { ARCHC.list = null; ARCHC.gen++; }
+/** Alle Eintraege in Haeppchen durchgehen, damit die App dabei bedienbar bleibt. */
+async function archScan(fn) {
+  const d = await idb(); let last = null;
+  for (;;) {
+    const part = await new Promise((res, rej) => { const q = d.transaction('arch').objectStore('arch').getAll(last == null ? null : IDBKeyRange.lowerBound(last, true), 400); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+    part.forEach(fn); if (part.length < 400) return; last = part[part.length - 1].id;
+  }
+}
+/** Suchliste ohne die langen Texte (hx = Text vorhanden), 5 Minuten im Arbeitsspeicher. */
+async function archAll() {
+  clearTimeout(ARCHC.t); ARCHC.t = setTimeout(() => { ARCHC.list = null; }, 5 * 60000);
+  if (ARCHC.list) return ARCHC.list;
+  const gen = ARCHC.gen, out = [];
+  await archScan(m => { if (m.q) m.v = unpackVec(m.q); if (m.x) m.hx = 1; delete m.q; delete m.x; out.push(m); });
+  if (gen === ARCHC.gen) ARCHC.list = out;
+  return out;
+}
+async function archGet(ids) {
+  const d = await idb(), out = {};
+  await new Promise((res, rej) => { const tx = d.transaction('arch'); ids.forEach(id => { tx.objectStore('arch').get(id).onsuccess = e => { if (e.target.result) out[id] = e.target.result; }; }); tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+  return out;
+}
+/** Platz eines Eintrags in Bytes (rein, geschaetzt): Zeichen ausserhalb von Latin-1 machen den Text doppelt so gross. */
+function archBytes(m) { let n = 60; for (const k in m) { const v = m[k]; n += k.length + (typeof v === 'string' ? v.length * (/[^\u0000-\u00ff]/.test(v) ? 2 : 1) : 8); } return n; }
+async function archStats() { const o = { n: 0, b: 0, x: 0, first: '' }; await archScan(m => { o.n++; o.b += archBytes(m); if (m.x) o.x++; if (m.seen && (!o.first || m.seen < o.first)) o.first = m.seen; }); return o; }
+/** Anzeige in den Einstellungen (rein). */
+function archLabel(o) {
+  if (!o.n) return 'noch leer';
+  const mb = o.b / 1048576, nf = x => x.toLocaleString('de-DE');
+  return nf(o.n) + (o.n === 1 ? ' Meldung' : ' Meldungen') + (o.first ? ' seit ' + fmtDay(o.first).replace(/^[^,]*, /, '') : '') + (o.x ? ', ' + nf(o.x) + ' mit Text' : '') + ', ' + (mb < 0.1 ? 'unter 0,1' : 'etwa ' + (mb < 10 ? nf(Math.round(mb * 10) / 10) : nf(Math.round(mb)))) + ' MB';
+}
+/** Alles loeschen. Was bis eben gezeigt wurde, kommt beim naechsten Abgleich nicht wieder hinein. */
+function archClear() {
+  clearTimeout(archT);
+  const run = archRun.then(async () => {
+    await memLoad();
+    const no = new Set(MEMDB.map.keys()); db.eds.forEach(e => e.ids.concat((e.eve || {}).ids || []).forEach(id => no.add(id)));
+    const d = await idb();
+    await new Promise((res, rej) => { const tx = d.transaction('arch', 'readwrite'); tx.objectStore('arch').clear(); tx.oncomplete = res; tx.onerror = tx.onabort = () => rej(tx.error); });
+    store('morgenblatt.arch.v1', { seed: Date.now(), no: [...no] }); archDrop();
+  });
+  archRun = run.catch(() => { }); return run;
+}
 function vecOf(id) { return EMB.vec.get(id) || (MEMDB.map.get(id) || {}).v || null; }
 async function ensureVecs(list, onProg) {
   const need = list.filter(it => !vecOf(it.id));
@@ -1766,7 +1817,7 @@ function newsJson() {
   return JSON.stringify({ at: Date.now(), model: 'multilingual-e5-small', items });
 }
 function publishNews() { if (!bridge || !bridge.publishNews) return; try { bridge.publishNews(newsJson()); } catch (e) { } }
-window.mbDebug = { fy: () => makeFy(todayEd()), arch: () => archSync(), newsJson: () => newsJson(), db: () => db, edition: m => { const e = makeEdition(m || 'fresh'); renderToday(); return e; }, explain: (id, k) => explain(db.items.find(i => i.id === id), k), tab: n => tab(n), page: (h, u) => ({ feed: discoverFeed(h, u), items: parsePage(h, u).map(x => x.t + ' -> ' + x.l) }), lage: () => lage, lageOpen: id => lageOpen(id), lageFromItem: id => lageFromItem(db.items.find(i => i.id === id)), lageT: { step: (ed, P, ref, d) => lageStep(ed, P, ref, d), nano: (ed, d) => lageNano(ed, d), yes: (L, it, ed, k) => lageYes(L, it, ed, k), no: (L, it, k) => lageNoUi(L, it, k), pack: v => packVec(v), create: (t, m) => lageCreate(t, m) },
+window.mbDebug = { fy: () => makeFy(todayEd()), arch: () => archSync(), archClear: () => archClear(), archStats: () => archStats(), askT: { pool: n => askPool(n), rank: (v, p, w) => askRank(v, p, w, 8), theme: (v, p, w) => themePick(v, p, w), emb: EMB }, newsJson: () => newsJson(), db: () => db, edition: m => { const e = makeEdition(m || 'fresh'); renderToday(); return e; }, explain: (id, k) => explain(db.items.find(i => i.id === id), k), tab: n => tab(n), page: (h, u) => ({ feed: discoverFeed(h, u), items: parsePage(h, u).map(x => x.t + ' -> ' + x.l) }), lage: () => lage, lageOpen: id => lageOpen(id), lageFromItem: id => lageFromItem(db.items.find(i => i.id === id)), lageT: { step: (ed, P, ref, d) => lageStep(ed, P, ref, d), nano: (ed, d) => lageNano(ed, d), yes: (L, it, ed, k) => lageYes(L, it, ed, k), no: (L, it, k) => lageNoUi(L, it, k), pack: v => packVec(v), create: (t, m) => lageCreate(t, m) },
   potdT: { apod: x => parseApod(x), wiki: j => parseWikiPotd(j), feed: x => parseFeed(x), fetch: () => { potd.day = ''; return fetchPotd(false); } }, tod: () => { delete tod.days[ymd(Date.now())]; return textOfDay(todayEd()).then(() => tod.days[ymd(Date.now())]); },
   eve: f => evening(f !== false), radar: () => { radarScan(); return radar; }, sunday: () => { sunday.d = ''; return sundayQuiz(ymd(Date.now())); } };   // 2.11   // 2.10: Bild/Text des Tages   // Browser-Test (2.8: Ausgabe, Erklaeren, Tabs)
 // ---- Fundus-Inhaltsliste (Fundus 2.13)
@@ -3503,7 +3554,8 @@ function renderTopics() {
     '<div class="row" style="margin-top:6px;padding-left:12px"><span class="grow small">Tagesform aus HealthLog (Oura) mit Kurzanalyse</span><input type="checkbox" id="st-form" style="width:auto"' + (s.form !== false ? ' checked' : '') + '></div>' +
     '<div class="row" style="margin-top:6px;padding-left:12px"><span class="grow small">Termine: Wirtschaftsdaten, Quartalszahlen</span><input type="checkbox" id="st-cal" style="width:auto"' + (s.cal !== false ? ' checked' : '') + '></div>' +
     '<div class="row" style="margin-top:6px;padding-left:12px"><span class="grow small">Kurse (MSCI World, DAX, Nasdaq, KOSPI, BTC, ETH)</span><input type="checkbox" id="st-q" style="width:auto"' + (s.quotes !== false ? ' checked' : '') + '></div>' +
-    '<div class="row" style="margin-top:12px"><span class="grow">Gedächtnis<div class="muted small">Klappt Bekanntes ein, zeigt nur das Neue, führt Doppeltes zusammen, verbindet mit Fundus. Läuft auf dem Gerät.<span id="st-arch"></span></div></span><input type="checkbox" id="st-mem" style="width:auto"' + (s.memory !== false ? ' checked' : '') + '></div>' +
+    '<div class="row" style="margin-top:12px"><span class="grow">Gedächtnis<div class="muted small">Klappt Bekanntes ein, zeigt nur das Neue, führt Doppeltes zusammen, verbindet mit Fundus. Läuft auf dem Gerät.</div></span><input type="checkbox" id="st-mem" style="width:auto"' + (s.memory !== false ? ' checked' : '') + '></div>' +
+    '<div class="row" style="margin-top:6px;padding-left:12px"><span class="grow small">Wissensspeicher: alles aus deinen Ausgaben, ohne Frist, nur auf diesem Gerät<div class="muted small" id="st-arch">…</div></span><button class="small" id="st-archdel">Löschen</button></div>' +
     '<div class="row" style="margin-top:6px;padding-left:12px"><span class="grow small">Warum für dich: ein Satz bei bis zu drei Meldungen (Gemini Nano)</span><input type="checkbox" id="st-fy" style="width:auto"' + (s.fy !== false ? ' checked' : '') + '></div>' +
     '<div style="margin-top:12px"><span>Stummwörter<div class="muted small">Meldungen mit diesen Wörtern kommen nicht mehr (Titel oder Anriss), mit Komma trennen. Auch über ⋯ an jeder Meldung.</div></span><input id="st-mute" placeholder="z. B. Dschungelcamp, Bachelor" value="' + esc((s.muteWords || []).join(', ')) + '"></div>' +
     '<div class="row" style="margin-top:12px"><span class="grow">Wächter tagsüber<div class="muted small">Um 10, 13, 16 und 19 Uhr schaut Android in die Schlagzeilen: Neues zu verfolgten Geschichten und Wächter-Wörtern meldet sich, höchstens zweimal am Tag.' + (db.follow.length ? ' Gerade ' + db.follow.length + (db.follow.length === 1 ? ' verfolgte Geschichte' : ' verfolgte Geschichten') + '.' : '') + '</div></span><input type="checkbox" id="st-watch" style="width:auto"' + (s.watch !== false ? ' checked' : '') + '></div>' +
@@ -3526,7 +3578,9 @@ function renderTopics() {
   $('st-theme').onchange = e => { s.theme = e.target.value; saveAll(); applyTheme(); };
   $('st-sur').onchange = e => { s.surprises = +e.target.value; saveAll(); renderTopics(); };
   $('st-num').onchange = e => { s.numbers = e.target.checked; saveAll(); syncMorning(); if (s.numbers && !db.nums) fetchNumbers(false).then(() => renderToday()).catch(() => {}); };
-  if (s.memory !== false) archCount().then(n => { if ($('st-arch') && n) $('st-arch').textContent = ' Dein Wissensspeicher: ' + n + (n === 1 ? ' Meldung.' : ' Meldungen.'); }).catch(() => { });   // 2.12
+  const showArch = () => archStats().then(o => { if ($('st-arch')) { $('st-arch').textContent = archLabel(o) + (s.memory === false ? ' · sammelt nicht, solange das Gedächtnis aus ist' : ''); $('st-archdel').disabled = !o.n; } }).catch(() => { if ($('st-arch')) $('st-arch').textContent = 'gerade nicht lesbar'; });   // 2.14
+  showArch();
+  $('st-archdel').onclick = () => { if (confirm('Den ganzen Wissensspeicher löschen? Das lässt sich nicht rückgängig machen. Das Gedächtnis der letzten 14 Tage bleibt, danach verfällt es wie bisher.')) archClear().then(() => { toast('Wissensspeicher gelöscht'); $('ask-out').innerHTML = ''; showArch(); }, () => toast('Löschen hat nicht geklappt')); };
   $('st-mem').onchange = e => { s.memory = e.target.checked; saveAll(); };
   $('st-form').onchange = e => { s.form = e.target.checked; saveAll(); };
   $('st-cal').onchange = e => { s.cal = e.target.checked; saveAll(); };
@@ -3734,13 +3788,32 @@ function renderWeek() {
  * zaehlen Ein-Wort-Treffer gar nicht mehr – sonst (sonst rutscht „Bilanzen: Tesla, NVIDIA …“ zum Schmuggel rein). Rang: Bedeutung + 0,05 je Wort.
  */
 function askRank(qv, mem, words, n) {
-  const L = mem.filter(m => m.v);
-  if (!L.length) return [];
+  const { sc, thr } = askScore(qv, mem, words);
+  if (!sc.length) return [];
+  const best = Math.max.apply(null, sc.slice(0, 200).map(x => x.sem)), bestW = sc.reduce((a, x) => x.w && x.sem > a ? x.sem : a, -1);
+  return askOrder(sc.filter(x => (x.sem >= thr && x.sem >= best - 0.03) || (x.w >= 1 && x.sem >= 0.02 && x.sem >= bestW - 0.03 && (best < thr || x.w >= 2))), n || 6);
+}
+/**
+ * Punkte je Meldung (rein). 2.14: in einem grossen Bestand liegt rein zufaellig mehr knapp ueber 0,07. Ab 600 Meldungen steigt die
+ * Schwelle deshalb mit Streuung und Menge (erwarteter Zufalls-Hoechstwert), hoechstens bis 0,09, wo die echten Treffer beginnen.
+ */
+function askScore(qv, mem, words) {
+  const L = mem.filter(m => m.v), fw = words.map(fold);
+  if (!L.length) return { sc: [], thr: 0.07 };
   const sims = L.map(m => cosv(qv, m.v)), base = sims.reduce((a, b) => a + b, 0) / sims.length;
-  const sc = L.map((m, i) => { const tx = fold(m.t), w = words.filter(x => tx.indexOf(fold(x)) >= 0).length; return { m, sem: sims[i] - base, k: sims[i] - base + 0.05 * w, w }; });   // Wort nur in der Schlagzeile, Teilwort zaehlt (Schmuggel in Chip-Schmuggel)
+  const sd = Math.sqrt(sims.reduce((a, b) => a + (b - base) * (b - base), 0) / sims.length);
+  const thr = L.length < 600 ? 0.07 : Math.min(0.09, Math.max(0.07, sd * Math.sqrt(2 * Math.log(L.length))));
+  const sc = L.map((m, i) => { const tx = fw.length ? fold(m.t) : '', w = fw.filter(x => tx.indexOf(x) >= 0).length; return { m, sem: sims[i] - base, k: sims[i] - base + 0.05 * w, w }; });   // Wort nur in der Schlagzeile, Teilwort zaehlt (Schmuggel in Chip-Schmuggel)
   sc.sort((a, b) => b.k - a.k);
-  const best = Math.max.apply(null, sc.map(x => x.sem)), bestW = Math.max.apply(null, sc.filter(x => x.w).map(x => x.sem).concat([-1]));
-  return sc.filter(x => (x.sem >= 0.07 && x.sem >= best - 0.03) || (x.w >= 1 && x.sem >= 0.02 && x.sem >= bestW - 0.03 && (best < 0.07 || x.w >= 2))).slice(0, n || 6);
+  return { sc, thr };
+}
+/** Gelesen oder gemocht (2.14)? Der Stand von eben (Daumen, Lesezeit) geht vor dem im Speicher. */
+function askRead(m) { const r = db.react[m.id] != null ? db.react[m.id] : m.r; return r === 1 ? 2 : /[reo]/.test((m.sg || '') + ((db.sig[m.id] || {}).t || '')) ? 1 : 0; }
+/** Auswahl (rein bis auf askRead): die beste Meldung ist immer dabei, danach Gelesenes vor bloss Gezeigtem. */
+function askOrder(hits, n) {
+  if (!hits.length) return [];
+  const rd = x => askRead(x.m) ? 1 : 0, by = (a, b) => rd(b) - rd(a) || b.k - a.k;
+  return [hits[0]].concat(hits.slice(1).sort(by).slice(0, n - 1)).sort(by);
 }
 /** Suchwoerter der Frage (rein): ab 4 Buchstaben, ohne Fragewoerter. */
 const ASK_STOP = new Set('warum wieso weshalb welche welcher welches neues neuer neuen gibts eigentlich nochmal letzte letzten letzter woche heute gestern steht stehen macht machen passiert aktuell aktuelle etwas darueber darüber zwischen wieder diese dieser dieses sagen gesagt wurde werden'.split(' '));
@@ -3750,34 +3823,128 @@ function askPrompt(q, list, bg) {
     'Stehen nur Schlagzeilen da, gib sie sinngemäß wieder. Passt eine Meldung nicht zur Frage, lass sie weg. Nenne, wenn hilfreich, den Tag. ' +
     'Wenn die Meldungen die Frage nicht beantworten, sag das ehrlich in einem Satz. Keine Kauf- oder Verkaufsempfehlung, keine Überschrift.\n\nFrage: ' + q +
     (bg && bg.length ? '\n\nHintergrund aus deinen Lagebildern:\n' + bg.map(L => '- ' + L.t + ': ' + L.x).join('\n').slice(0, 1000) : '') +
-    '\n\nMeldungen:\n' + list.map(x => '- ' + fmtDay(x.m.seen).replace(/ \d{4}$/, '') + ' (' + (x.m.src || '') + '): ' + x.m.t + (x.m.s && x.m.s !== x.m.t ? ' – ' + String(x.m.s).slice(0, 200) : '')).join('\n').slice(0, bg && bg.length ? 2400 : 3200);
+    '\n\nSetze hinter jede Aussage die Nummer ihrer Meldung in eckigen Klammern, zum Beispiel [1].\n\nMeldungen:\n' + list.map((x, i) => '[' + (i + 1) + '] ' + fmtDay(x.m.seen).replace(' ' + new Date().getFullYear(), '') + ' (' + (x.m.src || '') + '): ' + x.m.t + (x.m.s && x.m.s !== x.m.t ? ' – ' + String(x.m.s).slice(0, 200) : '') + (x.snip ? ' – Aus dem Text: ' + x.snip : '')).join('\n').slice(0, bg && bg.length ? 3200 : 4000);
+}
+/** Passendste Stelle eines gelesenen Textes (rein): der Satz mit den meisten Suchwoertern und der danach. */
+function askSnip(x, words, max) {
+  const S = String(x || '').split(/(?<=[.!?])\s+|\n+/).filter(z => z.length > 20), fw = words.map(fold); let bi = -1, bw = 0;
+  S.forEach((z, i) => { const f = fold(z), w = fw.filter(y => f.indexOf(y) >= 0).length; if (w > bw) { bw = w; bi = i; } });
+  return bi < 0 ? '' : S.slice(bi, bi + 2).join(' ').slice(0, max || 300);
+}
+/** Antwort mit anklickbaren Quellen-Nummern (rein); erfundene Nummern fallen weg. */
+function askAnswer(a, hits) {
+  return esc(a).replace(/\s*\[(\d{1,2}(?:\s*[,;]\s*\d{1,2})*)\]/g, (_, l) => l.split(/[,;]/).map(z => { const n = +z, h = hits[n - 1]; return !h ? '' : ' ' + (h.m.l ? '<a href="' + esc(h.m.l) + '" target="_blank" rel="noopener">[' + n + ']</a>' : '[' + n + ']'); }).join(''));
+}
+const ASK_SPANS = [[14, '14 Tage'], [92, '3 Monate'], [0, 'Alles']];
+/** Worin gesucht wird: Wissensspeicher und 14-Tage-Gedaechtnis zusammen, ab dem gewaehlten Zeitraum. */
+async function askPool(span) {
+  await memLoad();
+  const from = span ? ymd(Date.now() - span * D) : '', out = [], got = new Set();
+  let list = []; try { list = await archAll(); } catch (e) { console.warn('Wissensspeicher', e); }
+  list.forEach(m => { got.add(m.id); if (m.seen >= from) out.push(m); });
+  MEMDB.map.forEach(m => { if (m.seen && m.seen >= from && !got.has(m.id)) out.push(m.l ? m : Object.assign({}, m, { l: (db.items.find(i => i.id === m.id) || {}).l || '' })); });
+  return out;
+}
+const askSince = span => span === 14 ? 'in den letzten 14 Tagen' : span ? 'in den letzten 3 Monaten' : 'bisher';
+const dayShort = d => { const [y, m, t] = d.split('-').map(Number); return t + '.' + m + '.' + (d.slice(0, 4) === ymd(Date.now()).slice(0, 4) ? '' : String(y).slice(2)); };
+function askLine(m, extra) {
+  const r = askRead(m);
+  return '<span class="muted">' + dayShort(m.seen) + ' ' + esc(m.src || '') + ':</span> ' + (m.l ? '<a href="' + esc(m.l) + '" target="_blank" rel="noopener">' + esc(m.t) + '</a>' : esc(m.t)) +
+    (r === 2 ? ' 👍' : r ? ' <span class="rdm">gelesen</span>' : '') + (m.hx ? ' <a href="#" class="rdm" data-arx="' + esc(m.id) + '">Text</a>' : '') + (extra || '');
+}
+function bindAsk() { document.querySelectorAll('#ask-out [data-arx]').forEach(a => a.onclick = e => { e.preventDefault(); archRead(a.dataset.arx); }); }
+/** Gespeicherten Text zeigen, auch wenn der Link tot ist. */
+async function archRead(id) {
+  const m = (await archGet([id]).catch(() => ({})))[id];
+  if (!m || !m.x) { toast('Kein Text gespeichert'); return; }
+  openModal('<div class="reader"><h2>' + esc(m.t) + '</h2><div class="rmeta">' + esc(m.src) + ' · ' + fmtDay(m.seen) + ' · ca. ' + readMin(m.x) + ' Min Lesezeit</div>' +
+    (m.sum ? '<div class="sum"><b>Kurzfassung (Gemini Nano)</b>' + esc(m.sum) + '</div>' : '') +
+    '<div class="rtxt">' + m.x.split('\n').map(p => '<p>' + esc(p) + '</p>').join('') + '</div>' +
+    '<div class="muted small" style="margin:6px 0 12px">Aus deinem Wissensspeicher' + (m.x.length >= ARCH_X ? ', gekürzt' : '') + '.</div>' +
+    (m.l ? '<button class="block primary" id="ar-web">Original im Browser öffnen</button>' : '') + '<button class="block ghost" id="ar-x" style="margin-top:8px">Schließen</button></div>');
+  $('modal-sheet').classList.add('rd'); $('modal-sheet').scrollTop = 0;
+  if ($('ar-web')) $('ar-web').onclick = () => { closeModal(); openLink(m.l); };
+  $('ar-x').onclick = () => closeModal();
+}
+// ---- Themenseite (2.14)
+/** Alles zu einem Thema (rein): weiter gefasst als die Frage, dazu Meldungen mit allen Suchwoertern in der Schlagzeile. */
+function themePick(qv, pool, words) {
+  const { sc, thr } = askScore(qv, pool, words), best = sc.reduce((a, x) => Math.max(a, x.sem), -1);
+  return sc.filter(x => (x.sem >= thr && x.sem >= best - 0.06) || (words.length && x.w === words.length && x.sem >= 0.02)).map(x => x.m);
+}
+/** Nach Monaten, das Neueste zuerst (rein). */
+function themeMonths(list) {
+  const by = {}; list.forEach(m => { const k = m.seen.slice(0, 7); (by[k] = by[k] || []).push(m); });
+  return Object.keys(by).sort().reverse().map(k => ({ k, t: MO[+k.slice(5) - 1] + ' ' + k.slice(0, 4), items: by[k].sort((a, b) => a.seen < b.seen ? 1 : a.seen > b.seen ? -1 : 0) }));
+}
+function themeText(q, list) {
+  let t = '', left = 0;
+  themeMonths(list).forEach(g => { t += '\n\n' + g.t; g.items.forEach(m => { const z = '\n- ' + dayShort(m.seen) + ' ' + (m.src ? m.src + ': ' : '') + m.t + (m.sum ? '\n  ' + m.sum : '') + (m.l ? '\n  ' + m.l : ''); if (t.length + z.length > 12000) left++; else t += z; }); });
+  return t.trim() + (left ? '\n\n… und ' + left + ' weitere' : '');
+}
+function themeShow(q, all, wide) {
+  const read = all.filter(m => askRead(m)), list = wide || !read.length ? all : read, out = $('ask-out'), span = +db.settings.askSpan;
+  out.innerHTML = '<div style="margin-top:12px"><b>' + esc(q) + '</b><div class="muted small">' + read.length + ' gelesen oder 👍, ' + all.length + ' insgesamt ' + askSince(span) + (read.length ? '' : ' · noch nichts davon gelesen, deshalb alles Gezeigte') + '</div></div>' +
+    (read.length && read.length < all.length ? '<label class="row small" style="margin-top:8px"><input type="checkbox" id="th-all" style="width:auto"' + (wide ? ' checked' : '') + '><span>auch Gezeigtes, das du nicht gelesen hast</span></label>' : '') +
+    themeMonths(list).map((g, i) => '<details' + (i ? '' : ' open') + '><summary>' + g.t + ' <span class="muted small">(' + g.items.length + ')</span></summary><ul class="small">' + g.items.map(m => '<li>' + askLine(m) + '</li>').join('') + '</ul></details>').join('') +
+    '<button class="block small" id="th-fu" style="margin-top:10px">🔖 Themenseite an Fundus</button>';
+  bindAsk();
+  if ($('th-all')) $('th-all').onchange = e => themeShow(q, all, e.target.checked);
+  $('th-fu').onclick = () => toFundus({ t: 'Themenseite: ' + q, sum: themeText(q, list) });
+}
+async function askTheme() {
+  const q = $('ask-q').value.trim(), out = $('ask-out');
+  if (askBusy) return;
+  if (q.length < 2) { toast('Oben ein Thema eintippen, z. B. Künstliche Intelligenz'); $('ask-q').focus(); return; }
+  if (db.settings.memory === false) return askOff(out);
+  askBusy = true; askLast = askTheme; out.innerHTML = '<div class="muted small" style="margin-top:10px">🧠 suche …</div>';
+  try {
+    const span = +db.settings.askSpan, pool = await askPool(span), tp = db.topics.find(t => fold(t.name) === fold(q));
+    let list;
+    if (tp) list = pool.filter(m => m.topic === tp.id);   // Name einer Rubrik: alles daraus
+    else {
+      if (await embInit() !== 'bereit') throw new Error('Bedeutungsmodell fehlt');
+      const [qv] = await embed(['query: ' + q]); list = themePick(qv, pool, askWords(q));
+    }
+    if (!list.length) out.innerHTML = askNone(span); else themeShow(q, list, false);
+  } catch (e) { out.innerHTML = '<div class="muted small" style="margin-top:10px">' + esc(String(e.message || e)) + '</div>'; }
+  finally { askBusy = false; }
+}
+const askNone = span => '<div class="muted small" style="margin-top:10px">Dazu stand ' + askSince(span) + ' nichts in deinen Ausgaben.' + (span ? ' Versuch es mit einem längeren Zeitraum.' : '') + '</div>';
+function askOff(out) { out.innerHTML = '<div class="muted small" style="margin-top:10px">Dafür braucht es das Gedächtnis (Themen → Einstellungen).</div>'; }
+let askLast = null;
+function renderAskSpan() {
+  $('ask-span').innerHTML = ASK_SPANS.map(([v, n]) => '<button data-aspan="' + v + '"' + (v === +db.settings.askSpan ? ' class="on" aria-pressed="true"' : '') + '>' + n + '</button>').join('');
+  document.querySelectorAll('[data-aspan]').forEach(b => b.onclick = () => { if (askBusy) return; db.settings.askSpan = +b.dataset.aspan; saveAll(); renderAskSpan(); if (askLast && $('ask-out').innerHTML && $('ask-q').value.trim().length >= 3) askLast(); });
 }
 let askBusy = false;
 async function askPaper() {
   const q = $('ask-q').value.trim(), out = $('ask-out');
   if (q.length < 3 || askBusy) return;
-  if (db.settings.memory === false) { out.innerHTML = '<div class="muted small" style="margin-top:10px">Dafür braucht es das Gedächtnis (Themen → Einstellungen).</div>'; return; }
-  askBusy = true; out.innerHTML = '<div class="muted small" style="margin-top:10px">🧠 suche …</div>';
+  if (db.settings.memory === false) return askOff(out);
+  askBusy = true; askLast = askPaper; out.innerHTML = '<div class="muted small" style="margin-top:10px">🧠 suche …</div>';
   try {
     if (await embInit() !== 'bereit') throw new Error('Bedeutungsmodell fehlt');
-    await memLoad();
-    const [qv] = await embed(['query: ' + q]);
-    const hits = askRank(qv, [...MEMDB.map.values()], askWords(q), 6);
-    if (!hits.length) { out.innerHTML = '<div class="muted small" style="margin-top:10px">Dazu stand in den letzten 14 Tagen nichts in deinen Ausgaben.</div>'; return; }
-    hits.sort((a, b) => a.m.seen < b.m.seen ? -1 : a.m.seen > b.m.seen ? 1 : 0);
-    const list = '<ol class="small">' + hits.map(x => { const it = db.items.find(i => i.id === x.m.id) || {}; return '<li><span class="muted">' + esc(WD[new Date(x.m.seen + 'T12:00:00').getDay()].slice(0, 2)) + ' ' + esc(x.m.src || '') + ':</span> ' + (it.l ? '<a href="' + esc(it.l) + '" target="_blank" rel="noopener">' + esc(x.m.t) + '</a>' : esc(x.m.t)) + ' <span class="muted" title="Passung nach Bedeutung">· ' + x.sem.toFixed(2).replace('.', ',') + '</span></li>'; }).join('') + '</ol>';
-    out.innerHTML = (Nano.ready() ? '<div class="ans" id="ask-ans">✨ Gemini Nano liest …</div>' : '') + list;
+    const span = +db.settings.askSpan, pool = await askPool(span), aw = askWords(q), [qv] = await embed(['query: ' + q]);
+    const hits = askRank(qv, pool, aw, 8);
+    if (!hits.length) { out.innerHTML = askNone(span); return; }
+    const list = '<ol class="small">' + hits.map(x => '<li>' + askLine(x.m, ' <span class="muted" title="Passung nach Bedeutung">· ' + x.sem.toFixed(2).replace('.', ',') + '</span>') + '</li>').join('') + '</ol>';
+    out.innerHTML = (Nano.ready() ? '<div class="ans" id="ask-ans">✨ Gemini Nano liest …</div>' : '') + list; bindAsk();
     if (Nano.ready()) {
-      const aw = askWords(q), bg = lage.list.filter(L => L.x && (hits.some(x => L.ids.indexOf(x.m.id) >= 0) || aw.some(w => fold(L.t).indexOf(fold(w)) >= 0))).slice(0, 2);   // 2.9
-      try { const a = String(await Nano.prompt(askPrompt(q, hits, bg))).trim(); if ($('ask-ans')) $('ask-ans').innerHTML = '<b>Antwort (Gemini Nano)</b><br>' + esc(a || 'Keine Antwort.'); }
+      const withX = hits.filter(x => x.m.hx).slice(0, 3), full = withX.length ? await archGet(withX.map(x => x.m.id)).catch(() => ({})) : {};
+      withX.forEach(x => { x.snip = askSnip((full[x.m.id] || {}).x, aw, 300); });   // 2.14: von Gelesenem auch die passende Stelle
+      const bg = lage.list.filter(L => L.x && (hits.some(x => L.ids.indexOf(x.m.id) >= 0) || aw.some(w => fold(L.t).indexOf(fold(w)) >= 0))).slice(0, 2);   // 2.9
+      try { const a = String(await Nano.prompt(askPrompt(q, hits, bg))).trim(); if ($('ask-ans')) $('ask-ans').innerHTML = '<b>Antwort (Gemini Nano)</b><br>' + (a ? askAnswer(a, hits) : 'Keine Antwort.'); }
       catch (e) { if ($('ask-ans')) $('ask-ans').remove(); }
     }
   } catch (e) { out.innerHTML = '<div class="muted small" style="margin-top:10px">' + esc(String(e.message || e)) + '</div>'; }
   finally { askBusy = false; }
 }
 $('ask-go').onclick = askPaper;
+$('ask-theme').onclick = askTheme;
 $('ask-q').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); askPaper(); } };
 function renderArchive() {
+  renderAskSpan();
   renderLagen(); renderRadar();
   renderWeek();
   const eds = db.eds.slice().reverse();
@@ -4126,6 +4293,16 @@ window.mbTests = function () {
   t('Lagebild: Auftrag nach Korrektur ohne alten Stand', (() => { const p = lagePrompt(lg({ x: 'FALSCH', tl: [{ d: '2026-12-09', x: 'Wende' }] }), [{ t: 'A' }], true); return [/FALSCH/.test(p), /NICHTS/.test(p), /Wende/.test(p)].join(); })(), 'false,false,true');
   t('Speicher: Text nur von Gelesenem, Vorhandenes bleibt', (() => { const it = { id: 'a', t: 'T', s: 's', l: 'https://x' }; const a = archRec(it, 'q', '2026-12-10', 'S', null, { sg: 'o', x: 'Text' }), b = archRec(it, '', '2026-12-12', 'S', Object.assign({}, a, { x: 'alt' }), { sg: 'e', x: '' }), c = archRec(it, '', '2026-12-09', 'S', b, { r: 1, x: 'neu' });
     return [a.x, b.x, b.sg, b.q, b.seen, c.x, c.seen, c.r, archSame(b, archRec(it, '', '2026-12-12', 'S', b, { sg: 'e' }))].join(); })(), ',alt,eo,q,2026-12-10,neu,2026-12-09,1,true');
+  // 2.14: Wissensspeicher befragen
+  t('Frag: Gelesenes zuerst, die beste Meldung bleibt dabei', askOrder([{ m: { id: '~1' }, k: 0.2 }, { m: { id: '~2', sg: 'r' }, k: 0.15 }, { m: { id: '~3', r: 1 }, k: 0.12 }, { m: { id: '~4', sg: 's' }, k: 0.18 }], 3).map(x => x.m.id).join(), '~2,~3,~1');
+  t('Frag: Schwelle steigt erst im grossen Bestand, hoechstens 0,09', (() => { const mk = n => Array.from({ length: n }, (_, i) => { const x = 0.05 * Math.sin(i * 1.7); return { id: 'q' + i, t: 'x', v: [x, Math.sqrt(1 - x * x)] }; }), q = [1, 0]; return [askScore(q, mk(300), []).thr, askScore(q, mk(3000), []).thr].join(); })(), '0.07,0.09');
+  t('Frag: Quellen-Nummern werden Links, erfundene fallen weg', askAnswer('Ja <b> [1]. Nein [2, 9].', [{ m: { l: 'https://a.de' } }, { m: {} }]), 'Ja &lt;b&gt; <a href="https://a.de" target="_blank" rel="noopener">[1]</a>. Nein [2].');
+  t('Frag: Auftrag nummeriert und nennt die Textstelle', (() => { const p = askPrompt('x', [{ m: { seen: '2026-12-08', t: 'A', src: 'Q' } }, { m: { seen: '2026-12-09', t: 'B', src: 'Q' }, snip: 'Stelle' }]); return /\[1\] [^\n]*A\n\[2\] [^\n]*B – Aus dem Text: Stelle$/.test(p); })(), true);
+  t('Frag: passende Textstelle', [askSnip('Erster Satz ohne alles Weitere. Die EZB senkt den Leitzins im März deutlich. Danach folgt noch eine Pause. Ende des Artikels ist hier.', ['leitzins']), askSnip('Nur ein ganz anderer Satz hier.', ['leitzins'])].join('|'), 'Die EZB senkt den Leitzins im März deutlich. Danach folgt noch eine Pause.|');
+  t('Themenseite: nach Monaten, Neuestes zuerst', themeMonths([{ id: 1, seen: '2026-11-30' }, { id: 2, seen: '2026-12-02' }, { id: 3, seen: '2027-01-01' }, { id: 4, seen: '2026-12-20' }]).map(g => g.t + ':' + g.items.map(m => m.id).join('')).join(), 'Januar 2027:3,Dezember 2026:42,November 2026:1');
+  t('Themenseite: Wort in der Schlagzeile zaehlt mit, Fremdes nicht', (() => { const m = [{ id: 'a', t: 'Leitzins bleibt', v: uv([0, 1], [1, 0.2]) }, { id: 'b', t: 'Der Leitzins und die Banken', v: uv([0, 1], [1, 2.6]) }, { id: 'c', t: 'Wetter', v: uv([5, 1]) }, { id: 'd', t: 'Sport', v: uv([6, 1]) }, { id: 'e', t: 'Kino', v: uv([7, 1]) }]; return themePick(uv([0, 1]), m, ['leitzins']).map(x => x.id).join(); })(), 'a,b');
+  t('Themenseite: Text fuer Fundus gekuerzt', (() => { const x = themeText('x', Array.from({ length: 300 }, (_, i) => ({ id: i, t: 'Meldung '.repeat(10), src: 'Q', seen: '2026-12-02' }))); return x.length < 12100 && /… und \d+ weitere$/.test(x); })(), true);
+  t('Speicher: Groesse und Anzeige', [archBytes({ q: 'abcd' }), archBytes({ q: '„abc' }), archLabel({ n: 1234, b: 3.2 * 1048576, x: 12, first: '2026-12-09' }), archLabel({ n: 0 })].join('|'), '65|69|1.234 Meldungen seit 9. Dezember 2026, 12 mit Text, etwa 3,2 MB|noch leer');
   // 2.13: Kurzausgabe, Lesezeit, Warum fuer dich
   t('Erster Satz: Abkuerzung und Datum trennen nicht', [oneLine('Die Regierung will z. B. am 23. Dezember beraten. Danach ist Pause.'), oneLine('Der Konzern zahlt 3 Mio. Euro an die EZB. Mehr folgt.'), oneLine('wort '.repeat(80)).length <= 202].join('|'), 'Die Regierung will z. B. am 23. Dezember beraten.|Der Konzern zahlt 3 Mio. Euro an die EZB.|true');
   const qI = Array.from({ length: 12 }, (_, i) => ({ id: 'q' + i, t: 'Titel mit fünf kurzen Wörtern', s: 'Das ist ein Anriss mit genau so vielen Wörtern wie üblich. ' + 'Mehr Text folgt hier. '.repeat(8), topic: 'T' + Math.floor(i / 3) })), qS = Object.fromEntries(qI.map((x, i) => [x.id, 12 - i]));

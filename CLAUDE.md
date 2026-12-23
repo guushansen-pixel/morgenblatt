@@ -30,7 +30,7 @@ APK bauen über den Wrapper (Brücke `MbAndroid`, Schalter `-Online`):
 
 ```powershell
 cd "D:\claude code projects\morgenblatt"
-.\build.ps1 -VersionName "2.13" -VersionCode 25 -Release   # signiert -> dist\morgenblatt-<v>.apk
+.\build.ps1 -VersionName "2.14" -VersionCode 26 -Release   # signiert -> dist\morgenblatt-<v>.apk
 ```
 
 Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
@@ -166,6 +166,9 @@ HealthLog-Übergabe, Sicherung und Datenumzug nur an der Release-App prüfen. De
 - 2.13, Lesezeit: `readStep` (rein) -> `readSignal`; Lesemodus `readStart`/`readStop` (in `closeModal`), Browser `outStart`/`outBack` (`morgenblatt.open.v1`).
   `db.sig[id]` {k, t, at, tp Thema, ms, rk aus Lesezeit, b sofort zu, u vom Daumen verdrängt}. `readStats` (rein) für die Anzeige.
 - 2.13, Warum für dich: `fyLinks`/`fyPick`/`fyPrompt`/`parseFy` (rein), `makeFy` in `deepNano` -> `ed.fy` {id: Satz, '' = kein Bezug}; `deep.like` aus Schritt 5b.
+- 2.14, Wissensspeicher befragen: `askPool(Tage)` = `archAll()` (Store `arch` ohne Texte, 5 Min im Arbeitsspeicher, nach jedem Schreiben `archDrop()`) + `mem`.
+  `askScore` (rein; Schwelle ab 600 Meldungen `sd * sqrt(2 ln n)`, 0,07 bis 0,09, am Gerät noch ungeeicht) -> `askRank`/`themePick`, `askOrder`, `askRead`, `askSnip`,
+  `askAnswer` (Quellen-Nummern), `themeMonths`/`themeText`, `archStats`/`archLabel`, `archClear` (Gelöschtes in `morgenblatt.arch.v1` `no`). Browser: `mbDebug.askT`.
 - Adresse (2.5): Seite unter `https://appassets.androidplatform.net/www/` (`AssetHost.java`),
   erster Start über `www/migrate.html` (`MbMigrate.java`) – localStorage hängt an der Adresse.
   Fundus: `MbAndroid.fundusIndex` -> `content://com.daniel.fundus.index/cards`, `openFundus`.
@@ -194,4 +197,4 @@ HealthLog-Übergabe, Sicherung und Datenumzug nur an der Release-App prüfen. De
 15. Termin-Radar, Feierabend-Ausgabe, Sonntagsausgabe (2.11)
 16. Lagebilder lernen aus Korrekturen, Wissensspeicher sammelt (2.12)
 17. Kurzausgabe, Lernen durch Lesen, Warum für dich (2.13)
-18. Geplant: Wissensspeicher befragen (2.14)
+18. Wissensspeicher befragen, Themenseite (2.14)
