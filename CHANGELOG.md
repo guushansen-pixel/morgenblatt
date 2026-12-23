@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.13 (2026-12-23)
+
+- **Kurzausgabe**: oben wählst du 2, 5 oder 15 Minuten oder die ganze Zeitung, ohne neuen Abruf; die letzte Wahl bleibt. 2 Minuten:
+  Neues aus den Lagebildern und höchstens 5 Meldungen in je einem Satz. 5 Minuten: höchstens 8 Meldungen mit Anriss, dazu Zahlen,
+  Briefing und Lage. 15 Minuten: alle Meldungen und dazu Artikel oder der Text des Tages, soweit die Zeit reicht. Vorlesen richtet sich danach.
+- **Weggelassenes schadet nicht**: es gilt nicht als übersprungen, darf am nächsten Tag noch kommen und zählt nicht als bekannt.
+- **Lernen durch Lesen**: es zählt die Lesezeit im Verhältnis zur Länge, in der App und im Browser, statt das bloße Öffnen. Unter 8
+  Sekunden zählt nichts. Unter „Themen“ steht, was du in 7 Tagen gelesen hast.
+- **Daumen haben Vorrang**: ein 👍 oder 👎 nimmt das still Gelernte zur selben Meldung zurück (bisher zählte beides).
+- **Warum für dich**: bei höchstens drei Meldungen schreibt Gemini Nano einen Satz zum Bezug, nur bei echter Verbindung (Lagebild,
+  Fundus-Notiz, Gelesenes, Verfolgtes, Stichwort). Ratschläge zu Kauf oder Verkauf fallen weg. Abschaltbar.
+- MORGENBLATT-Zeile: Format unverändert. Nach einer Kurzausgabe nennt sie die dort gezeigten Meldungen; „gelesen“ heißt jetzt ab 8 Sekunden.
+- Kein neuer Java-Code. 12 neue Selbsttests (223).
+
 ## 2.12 (2026-12-23)
 
 - **Lagebilder lernen aus deinen Korrekturen**: „Passt nicht“ und das neue **„Gehört zu …“** (⋯ an der Meldung, auch zum Verschieben)
