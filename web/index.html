@@ -615,7 +615,7 @@ function signal(it, type) {
   if (!k) return;
   learn(db.w, it, 1, k);
   db.sig[it.id] = { k: Math.round(((rec ? rec.k : 0) + k) * 100) / 100, t: (rec ? rec.t : '') + type, at: Date.now() };
-  saveAll();
+  saveAll(); archSoon();
 }
 /** Uebersprungenes: Ausgaben frueherer Tage, die zu Ende gelesen wurden; was dort ohne jede Reaktion blieb, verliert ein wenig (ohne Rubrik-Gewicht bei Ueberraschungen). */
 function settleSkips(today) {
@@ -1612,8 +1612,8 @@ const MEMDB = { db: null, map: new Map(), loaded: false };
 function idb() {
   if (MEMDB.db) return Promise.resolve(MEMDB.db);
   return new Promise((res, rej) => {
-    const r = indexedDB.open('morgenblatt', 1);
-    r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains('mem')) r.result.createObjectStore('mem', { keyPath: 'id' }); };
+    const r = indexedDB.open('morgenblatt', 2);
+    r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains('mem')) r.result.createObjectStore('mem', { keyPath: 'id' }); if (!r.result.objectStoreNames.contains('arch')) r.result.createObjectStore('arch', { keyPath: 'id' }).createIndex('seen', 'seen'); };   // 2.12: arch = Wissensspeicher
     r.onsuccess = () => { MEMDB.db = r.result; res(r.result); }; r.onerror = () => rej(r.error);
   });
 }
@@ -1625,6 +1625,7 @@ async function memLoad() {
     q.onsuccess = () => { const c = q.result; if (!c) return res(); const r = c.value; if (r.at < cut) old.push(r.id); else MEMDB.map.set(r.id, Object.assign(r, { v: unpackVec(r.q) })); c.continue(); };
     q.onerror = () => rej(q.error);
   });
+  try { await archSeed(d); } catch (e) { MEMDB.loaded = true; return; }   // 2.12: erst sichern, dann loeschen
   if (old.length) { const tx = d.transaction('mem', 'readwrite'); old.forEach(id => tx.objectStore('mem').delete(id)); }
   MEMDB.loaded = true;
 }
@@ -1633,6 +1634,55 @@ async function memPut(recs) {
   const d = await idb();
   await new Promise(res => { const tx = d.transaction('mem', 'readwrite'); recs.forEach(r => { const o = Object.assign({}, r); delete o.v; delete o.b; tx.objectStore('mem').put(o); MEMDB.map.set(r.id, r); }); tx.oncomplete = res; tx.onerror = res; });
 }
+// ---- Wissensspeicher (2.12): Store "arch" {id, q, t, s, l, src, topic, seen, at, r?, sg?, sum?, x?} – alles, was in deinen Ausgaben stand, ohne Frist.
+// Getrennt von "mem", damit Bekanntes und Doppeltes weiter nur 14 Tage zurueckschauen. x = Text, nur von Gelesenem. Gefragt wird er ab 2.14.
+const ARCH_X = 8000;
+/** Eintrag bauen (rein): it = Meldung, q = Vektor (Base64), old = vorhandener Eintrag, o = {r, sg, x}. Vorhandenes geht nie verloren. */
+function archRec(it, q, seen, src, old, o) {
+  const p = old || {}, out = { id: it.id, q: q || p.q || '', t: it.t || p.t, s: String(it.s || p.s || '').slice(0, 600), l: it.l || p.l || '', src: src || p.src || '', topic: it.topic || p.topic || '', seen: p.seen && p.seen < seen ? p.seen : seen, at: p.at || Date.now() };
+  const sg = [...new Set((p.sg || '') + (o.sg || ''))].sort().join('');
+  if (o.r != null) out.r = o.r; if (sg) out.sg = sg;
+  if (it.sum || p.sum) out.sum = it.sum || p.sum;
+  const x = o.r === 1 || /[ref]/.test(sg) ? String(o.x || '').slice(0, ARCH_X) || p.x : p.x; if (x) out.x = x;
+  return out;
+}
+const archSame = (a, b) => !!a && ['q', 't', 's', 'l', 'seen', 'r', 'sg', 'sum', 'x'].every(k => a[k] === b[k]);
+/** Einmalig: das vorhandene Gedaechtnis uebernehmen, bevor es nach 14 Tagen verfaellt. */
+function archSeed(d) {
+  if (load('morgenblatt.arch.v1', {}).seed) return Promise.resolve();
+  return new Promise((res, rej) => {
+    const tx = d.transaction(['mem', 'arch'], 'readwrite'), A = tx.objectStore('arch'), by = new Map(db.items.map(i => [i.id, i]));
+    tx.objectStore('mem').openCursor().onsuccess = e => {
+      const c = e.target.result; if (!c) return; const m = c.value;
+      if (m.seen) A.put(archRec(Object.assign({}, m, by.get(m.id) || {}), m.q, m.seen, m.src, null, { r: db.react[m.id], sg: (db.sig[m.id] || {}).t, x: (texts[m.id] || {}).x }));
+      c.continue();
+    };
+    tx.oncomplete = () => { store('morgenblatt.arch.v1', { seed: Date.now() }); res(); }; tx.onerror = tx.onabort = () => rej(tx.error);
+  });
+}
+/** Abgleich: was in den letzten 14 Tagen gezeigt wurde, mit Daumen, Gelesenem, Kurzfassung und Text. Schreibt nur, was sich geaendert hat. */
+async function archSync() {
+  if (db.settings.memory === false) return 0;
+  await memLoad();
+  const want = new Map(), from = ymd(Date.now() - MEM_DAYS * D);
+  db.eds.filter(e => e.date >= from).forEach(e => e.ids.concat((e.eve || {}).ids || []).forEach(id => { const it = itemById(id, e); if (it && it.t && !want.has(id)) want.set(id, { it, seen: e.date }); }));
+  MEMDB.map.forEach(m => { if (m.seen && !want.has(m.id)) want.set(m.id, { it: db.items.find(i => i.id === m.id) || m, seen: m.seen, src: m.src }); });
+  const miss = [...want.values()].filter(w => !vecOf(w.it.id)).map(w => w.it), d = await idb();
+  const old = await new Promise((res, rej) => { const o = new Map(), tx = d.transaction('arch'); want.forEach((w, id) => { tx.objectStore('arch').get(id).onsuccess = e => { if (e.target.result) o.set(id, e.target.result); }; }); tx.oncomplete = () => res(o); tx.onerror = () => rej(tx.error); });
+  const need = miss.filter(it => !(old.get(it.id) || {}).q);
+  if (need.length && await embInit() === 'bereit') { try { await ensureVecs(need); } catch (e) { } }   // ohne Vektor kommt die Meldung trotzdem hinein, er wird spaeter ergaenzt
+  const put = [];
+  want.forEach((w, id) => {
+    const o = old.get(id), v = o && o.q ? null : vecOf(id);
+    const rec = archRec(w.it, v ? packVec(v) : '', w.seen, w.src || srcName(w.it), o, { r: db.react[id], sg: (db.sig[id] || {}).t, x: (texts[id] || {}).x });
+    if (!archSame(o, rec)) put.push(rec);
+  });
+  if (put.length) await new Promise((res, rej) => { const tx = d.transaction('arch', 'readwrite'); put.forEach(x => tx.objectStore('arch').put(x)); tx.oncomplete = res; tx.onerror = tx.onabort = () => rej(tx.error); });
+  return put.length;
+}
+let archT = 0, archRun = Promise.resolve();
+function archSoon() { clearTimeout(archT); archT = setTimeout(() => { archRun = archRun.then(archSync).catch(e => console.warn('Wissensspeicher', e)); }, 3000); }
+async function archCount() { const d = await idb(); return new Promise((res, rej) => { const q = d.transaction('arch').objectStore('arch').count(); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); }
 function vecOf(id) { return EMB.vec.get(id) || (MEMDB.map.get(id) || {}).v || null; }
 async function ensureVecs(list, onProg) {
   const need = list.filter(it => !vecOf(it.id));
@@ -1660,7 +1710,7 @@ function newsJson() {
   return JSON.stringify({ at: Date.now(), model: 'multilingual-e5-small', items });
 }
 function publishNews() { if (!bridge || !bridge.publishNews) return; try { bridge.publishNews(newsJson()); } catch (e) { } }
-window.mbDebug = { newsJson: () => newsJson(), db: () => db, edition: m => { const e = makeEdition(m || 'fresh'); renderToday(); return e; }, explain: (id, k) => explain(db.items.find(i => i.id === id), k), tab: n => tab(n), page: (h, u) => ({ feed: discoverFeed(h, u), items: parsePage(h, u).map(x => x.t + ' -> ' + x.l) }), lage: () => lage, lageOpen: id => lageOpen(id), lageFromItem: id => lageFromItem(db.items.find(i => i.id === id)), lageT: { step: (ed, P, ref, d) => lageStep(ed, P, ref, d), nano: (ed, d) => lageNano(ed, d), create: (t, m) => lageCreate(t, m) },
+window.mbDebug = { arch: () => archSync(), newsJson: () => newsJson(), db: () => db, edition: m => { const e = makeEdition(m || 'fresh'); renderToday(); return e; }, explain: (id, k) => explain(db.items.find(i => i.id === id), k), tab: n => tab(n), page: (h, u) => ({ feed: discoverFeed(h, u), items: parsePage(h, u).map(x => x.t + ' -> ' + x.l) }), lage: () => lage, lageOpen: id => lageOpen(id), lageFromItem: id => lageFromItem(db.items.find(i => i.id === id)), lageT: { step: (ed, P, ref, d) => lageStep(ed, P, ref, d), nano: (ed, d) => lageNano(ed, d), yes: (L, it, ed, k) => lageYes(L, it, ed, k), no: (L, it, k) => lageNoUi(L, it, k), pack: v => packVec(v), create: (t, m) => lageCreate(t, m) },
   potdT: { apod: x => parseApod(x), wiki: j => parseWikiPotd(j), feed: x => parseFeed(x), fetch: () => { potd.day = ''; return fetchPotd(false); } }, tod: () => { delete tod.days[ymd(Date.now())]; return textOfDay(todayEd()).then(() => tod.days[ymd(Date.now())]); },
   eve: f => evening(f !== false), radar: () => { radarScan(); return radar; }, sunday: () => { sunday.d = ''; return sundayQuiz(ymd(Date.now())); } };   // 2.11   // 2.10: Bild/Text des Tages   // Browser-Test (2.8: Ausgabe, Erklaeren, Tabs)
 // ---- Fundus-Inhaltsliste (Fundus 2.13)
@@ -1677,11 +1727,13 @@ function loadFundus() {
   });
 }
 // ---- Lauf nach dem Oeffnen der Ausgabe
+let archAt = 0;
 const deepRun = {}, deepState = { msg: '' };
 function deepMsg(m) { deepState.msg = m; const el = $('deep-msg'); if (el) el.textContent = m; else rerenderToday(); }
 function rerenderToday() { if ($('s-today').classList.contains('active') && !viewEd) { const y = window.scrollY; renderToday(); window.scrollTo(0, y); } }
 const NANO_TRY = 3, nanoAt = {};   // je Meldung/Lagebild hoechstens 3 Versuche, je Ausgabe alle 10 Minuten einer (oder beim Zurueckkommen in die App)
 async function deepen(ed) {
+  if (ed && ed.at !== archAt) { archAt = ed.at; archSoon(); }   // 2.12: je Ausgabe und je Start einmal abgleichen
   if (ed && ed.deep && ed.deep.done && ed.by !== 'claude' && !viewEd && db.settings.memory !== false) { deepNano(ed); return; }   // 2.11.2: Rest nachholen
   if (!ed || ed.by === 'claude' || viewEd || db.settings.memory === false || deepRun[ed.at] || (ed.deep && ed.deep.done)) return;
   deepRun[ed.at] = 1;
@@ -1734,7 +1786,7 @@ async function deepen(ed) {
     // 7) Lagebilder (2.9): Meldungen zuordnen, Vorschlag fuer ein neues
     try { lageStep(ed, P.filter(x => x.inEd && x.v), ref, today); } catch (e) { console.warn('Lagebilder', e); }
     deep.done = 1; saveAll(); deepMsg('');
-    publishNews();
+    publishNews(); archSoon();
     await deepNano(ed);
   } catch (e) {
     deepMsg('');
@@ -1870,7 +1922,7 @@ function renderToday() {
     '<button class="block ghost small" id="btn-rebuild" style="margin-top:8px">Andere Auswahl (ohne schon Gezeigtes)</button>';
   if (viewEd) h += '<button class="block ghost" id="btn-back">Zurück zu heute</button>';
   $('paper').innerHTML = h;
-  if ($('btn-more')) $('btn-more').onclick = () => { addMore(ed, 5); renderToday(); };
+  if ($('btn-more')) $('btn-more').onclick = () => { addMore(ed, 5); archSoon(); renderToday(); };
   if ($('btn-refresh')) $('btn-refresh').onclick = () => refresh(false);
   if ($('btn-rebuild')) $('btn-rebuild').onclick = () => {
     const ne = makeEdition('other');
@@ -1958,7 +2010,7 @@ function react(it, dir, ed) {
   const prev = db.react[it.id];
   if (rv(prev)) learn(db.w, it, -rv(prev));  // alte Wertung zuruecknehmen
   if (prev === dir) delete db.react[it.id]; else { db.react[it.id] = dir; if (rv(dir)) learn(db.w, it, dir); }
-  saveAll(); renderToday();
+  saveAll(); archSoon(); renderToday();
   if (prev !== dir) toast(dir === 'ok' ? 'Gemerkt: passt so' : dir > 0 ? 'Gemerkt: mehr davon' : 'Gemerkt: weniger davon');
 }
 function itemMenu(it, ed) {
@@ -1967,7 +2019,7 @@ function itemMenu(it, ed) {
     (it.l && !it.pod ? '<button class="block primary" id="mm-read">In der App lesen</button>' : '') +
     (it.l ? '<button class="block ghost" id="mm-open">Im Browser öffnen</button>' : '') +
     '<button class="block ghost" id="mm-follow">' + (followMatch(it.t, db.follow) ? 'Geschichte nicht mehr verfolgen' : 'Geschichte verfolgen (bleibt oben, bis nichts Neues mehr kommt)') + '</button>' +
-    (lageOf(it.id) ? '<button class="block ghost" id="mm-lage">🗺 Lagebild „' + esc(lageOf(it.id).t) + '“ öffnen</button><button class="block ghost" id="mm-lno">Passt nicht zu diesem Lagebild</button>' : '<button class="block ghost" id="mm-lnew">🗺 Lagebild anlegen (Stand und Zeitleiste, wächst jeden Morgen)</button>') +
+    (lageOf(it.id) ? '<button class="block ghost" id="mm-lage">🗺 Lagebild „' + esc(lageOf(it.id).t) + '“ öffnen</button><button class="block ghost" id="mm-lno">Passt nicht zu diesem Lagebild</button>' + (lage.list.length > 1 ? '<button class="block ghost" id="mm-lto">🗺 Gehört zu einem anderen Lagebild …</button>' : '') : (lage.list.length ? '<button class="block ghost" id="mm-lto">🗺 Gehört zu …</button>' : '') + '<button class="block ghost" id="mm-lnew">🗺 Lagebild anlegen (Stand und Zeitleiste, wächst jeden Morgen)</button>') +
     (Nano.ready() && !it.w5 ? '<button class="block ghost" id="mm-w5">✨ 5 W: wer, was, wann, wo, warum</button>' : '') +
     (Nano.ready() && !(it.bg && it.bg.x) && db.settings.memory !== false ? '<button class="block ghost" id="mm-bg">✨ Was bisher geschah (aus deinem Gedächtnis)</button>' : '') +
     '<button class="block ghost" id="mm-fundus">In Fundus merken</button>' +
@@ -1981,7 +2033,8 @@ function itemMenu(it, ed) {
   if ($('mm-w5')) $('mm-w5').onclick = () => { closeModal(); explain(it, 'w5'); };
   if ($('mm-bg')) $('mm-bg').onclick = () => { closeModal(); explain(it, 'bg'); };
   if ($('mm-lage')) $('mm-lage').onclick = () => { const L = lageOf(it.id); closeModal(); setTimeout(() => lageOpen(L.id), 50); };
-  if ($('mm-lno')) $('mm-lno').onclick = () => { lageNo(lageOf(it.id), it.id); closeModal(); toast('Aus dem Lagebild genommen'); rerenderToday(); };
+  if ($('mm-lno')) $('mm-lno').onclick = () => { const L = lageOf(it.id); closeModal(); if (L) { lageNoUi(L, it); toast('Aus dem Lagebild genommen und gemerkt'); } };
+  if ($('mm-lto')) $('mm-lto').onclick = () => lagePickOpen(it, ed);
   if ($('mm-lnew')) $('mm-lnew').onclick = async () => { closeModal(); const L = await lageFromItem(it); if (ed.lage) ed.lage.by[it.id] = L.id; else ed.lage = { by: { [it.id]: L.id }, k: {}, todo: {}, neu: {}, still: {} }; saveAll(); rerenderToday(); };
   document.querySelectorAll('#modal [data-mw]').forEach(c => c.onclick = () => { addMuteWord(c.dataset.mw); closeModal(); });
   $('mm-follow').onclick = () => {
@@ -2141,9 +2194,11 @@ async function explain(it, kind) {
 // (14 Tage) bleibt ein Lagebild, solange die Geschichte lebt. Speicher morgenblatt.lage.v1.
 // ---------------------------------------------------------------------
 const LAGE_THR = 0.10, LAGE_MAX = 8, LAGE_REST = 21, LAGE_TL = 8, LAGE_M = 10, LAGE_DAYS = 3;
+const LAGE_PIN = 5, LAGE_NEG = 10, LAGE_LOG = 30, LAGE_NEAR = 0.025;   // 2.12: Lernen aus Korrekturen
 const lage = load('morgenblatt.lage.v1', { list: [], skip: [] });
 function saveLage() {
-  store('morgenblatt.lage.v1', { list: lage.list.map(L => Object.assign({}, L, { m: L.m.map(m => ({ id: m.id, q: m.q, t: m.t, s: m.s, src: m.src, seen: m.seen })) })), skip: lage.skip.slice(-300) });
+  store('morgenblatt.lage.v1', { list: lage.list.map(L => Object.assign({}, L, { m: L.m.map(m => ({ id: m.id, q: m.q, t: m.t, s: m.s, src: m.src, seen: m.seen, k: m.k, pin: m.pin })),
+    neg: (L.neg || []).map(n => ({ id: n.id, q: n.q, t: n.t })) })), skip: lage.skip.slice(-300), ask: lage.ask });
 }
 function lageById(id) { return lage.list.find(L => L.id === id) || null; }
 function lageOf(itemId) { return lage.list.find(L => L.ids.indexOf(itemId) >= 0) || null; }
@@ -2152,9 +2207,14 @@ function dayDiff(a, b) { return Math.round((Date.parse(b + 'T12:00:00') - Date.p
 function lageAdd(L, mem, today) {
   mem.forEach(m => {
     if (L.ids.indexOf(m.id) < 0) L.ids.push(m.id);
-    if (!L.m.some(x => x.id === m.id)) L.m.push({ id: m.id, q: m.q || (m.v ? packVec(m.v) : ''), v: m.v, t: m.t, s: String(m.s || '').slice(0, 200), src: m.src, seen: m.seen || today });
+    if (!L.m.some(x => x.id === m.id)) L.m.push({ id: m.id, q: m.q || (m.v ? packVec(m.v) : ''), v: m.v, t: m.t, s: String(m.s || '').slice(0, 200), src: m.src, seen: m.seen || today, k: m.k, pin: m.pin });
   });
-  L.m = L.m.slice(-LAGE_M); L.ids = L.ids.slice(-80);
+  lageTrim(L); L.ids = L.ids.slice(-80);
+}
+/** Mitglieder begrenzen (rein bis auf L): die letzten LAGE_M, dazu gehoeren hoechstens LAGE_PIN von dir bestaetigte immer. */
+function lageTrim(L) {
+  const pins = L.m.filter(m => m.pin); pins.slice(0, Math.max(0, pins.length - LAGE_PIN)).forEach(m => { delete m.pin; });
+  while (L.m.length > LAGE_M) L.m.splice(L.m.findIndex(m => !m.pin), 1);
 }
 /** Neues Lagebild (rein): Zeitleiste vorerst aus den Titeln, je Tag die erste Meldung. mem aelteste zuerst. */
 function lageNew(t, mem, today, now) {
@@ -2165,11 +2225,41 @@ function lageNew(t, mem, today, now) {
   while (L.tl.length > LAGE_TL) lageFold(L, '');
   return L;
 }
+/** Eigene Schwelle (2.12, rein): aus L.log [{id, k, y}] die mit den wenigsten Fehlern, 0,07 bis 0,15; ein einzelnes Beispiel verschiebt hoechstens 0,025. */
+function lageThr(L, base) {
+  const b = base == null ? LAGE_THR : base, log = (L.log || []).filter(x => x.k != null);
+  if (!log.length) return b;
+  let best = b, cost = Infinity;
+  for (let i = 70; i <= 150; i += 5) {
+    const t = i / 1000, c = log.filter(x => x.y ? x.k < t : x.k >= t).length + 40 * Math.abs(t - b);
+    if (c < cost - 1e-9) { cost = c; best = t; }
+  }
+  return best;
+}
+/**
+ * Stichwoerter eines Lagebilds (2.12, rein): was nur in abgelehnten Titeln vorkam und in keiner spaeteren passenden
+ * Meldung, zaehlt nicht mehr. Bleiben weniger als zwei, ruecken Woerter nach, die in mehreren passenden Titeln stehen.
+ */
+function lageWords(L) {
+  const neg = (L.neg || []).map(n => words(n.t || '')), pos = (L.m || []).filter(m => String(m.t || '').indexOf(L.t) !== 0).map(m => words(m.t || ''));
+  const inNeg = w => neg.some(l => l.indexOf(w) >= 0), cnt = w => pos.filter(l => l.indexOf(w) >= 0).length;
+  const out = (L.w || []).filter(w => !inNeg(w) || cnt(w));
+  if (neg.length && out.length < 2) [].concat.apply([], pos).forEach(w => { if (out.length < 8 && out.indexOf(w) < 0 && !inNeg(w) && cnt(w) >= 2) out.push(w); });
+  return out;
+}
+/** Passung einer Meldung (rein): k = Mittel der zwei naechsten Mitglieder, out = naeher an einem Gegenbeispiel (L.neg), kw = Stichwort-Treffer. */
+function lageScore(x, L) {
+  const near = l => x.v ? (l || []).filter(m => m.v && m.id !== x.id).map(m => marginOf(x, m)).sort((a, b) => b - a) : [];
+  const ks = near(L.m), ns = near(L.neg), w = lageWords(L);
+  return { k: !ks.length ? -1 : ks.length > 1 ? (ks[0] + ks[1]) / 2 : ks[0], out: ks.length > 0 && ns.length > 0 && ns[0] >= 0.07 && ns[0] >= ks[0],
+    kw: w.length >= 2 && !!followMatch(x.t, [{ w }]) };
+}
 /**
  * Zuordnung (rein): P [{id, v, b, t}] mit Grundlinie b wie im Gedaechtnis, Lagebilder mit m[].v/.b.
  * Wert = Mittel der zwei naechsten Mitglieder (eins allein zaehlt einfach), damit ein Lagebild nicht ueber
- * einen Ausreisser wandert. Stichwort-Treffer wie beim Verfolgen zaehlt als Schwelle. Jede Meldung hoechstens
- * einmal (bestes Lagebild), „passt nicht“ (L.no) bleibt draussen. -> {itemId: {lid, k}}
+ * einen Ausreisser wandert. Stichwort-Treffer wie beim Verfolgen zaehlt als Schwelle (kw). Jede Meldung hoechstens
+ * einmal (bestes Lagebild), „passt nicht“ (L.no) bleibt draussen, ebenso was einem Gegenbeispiel naeher ist (2.12).
+ * thr = Ausgangswert, jedes Lagebild hat seine eigene Schwelle (lageThr). -> {itemId: {lid, k, kw?}}
  */
 function lageAssign(P, lagen, thr) {
   const out = {};
@@ -2177,34 +2267,47 @@ function lageAssign(P, lagen, thr) {
     let best = null;
     lagen.forEach(L => {
       if ((L.no || []).indexOf(x.id) >= 0) return;
-      let k = -1;
-      if (L.ids.indexOf(x.id) >= 0) k = 1;
-      else {
-        const ks = x.v ? L.m.filter(m => m.v && m.id !== x.id).map(m => marginOf(x, m)).sort((a, b) => b - a) : [];
-        if (ks.length) k = ks.length > 1 ? (ks[0] + ks[1]) / 2 : ks[0];
-        if (k < thr && L.w && L.w.length >= 2 && followMatch(x.t, [{ w: L.w }])) k = thr;
+      const th = lageThr(L, thr); let k = 1, kw = 0;
+      if (L.ids.indexOf(x.id) < 0) {
+        const sc = lageScore(x, L); if (sc.out) return;
+        k = sc.k; if (k < th && sc.kw) { k = th; kw = 1; }
       }
-      if (k >= thr && (!best || k > best.k)) best = { lid: L.id, k: Math.round(k * 1000) / 1000 };
+      if (k >= th && (!best || k > best.k)) best = Object.assign({ lid: L.id, k: Math.round(k * 1000) / 1000 }, kw ? { kw: 1 } : {});
     });
     if (best) out[x.id] = best;
   });
   return out;
+}
+/** Grenzfall fuer die Rueckfrage (2.12, rein): knapp unter (in 0) oder ganz knapp ueber der Schwelle (in 1), der knappste zuerst. */
+function lageAskPick(P, lagen, asg, thr) {
+  let best = null;
+  const take = (x, L, k, gap, inn) => { if (!(L.log || []).some(l => l.id === x.id) && (!best || gap < best.gap)) best = { id: x.id, lid: L.id, k: Math.round(k * 1000) / 1000, in: inn, gap }; };
+  P.forEach(x => {
+    const a = asg[x.id];
+    if (a) { const L = lagen.find(l => l.id === a.lid), g = L && a.k - lageThr(L, thr); if (L && a.k < 1 && !a.kw && g < 0.01) take(x, L, a.k, g, 1); return; }
+    lagen.forEach(L => {
+      if (L.state !== 'on' || (L.no || []).indexOf(x.id) >= 0) return;
+      const sc = lageScore(x, L), g = lageThr(L, thr) - sc.k; if (!sc.out && g > 0 && g <= LAGE_NEAR) take(x, L, sc.k, g, 0);
+    });
+  });
+  if (best) delete best.gap;
+  return best;
 }
 /** Vorschlaege (rein): Geschichten aus memStories an mind. minDays Tagen, nicht schon zur Haelfte in einem Lagebild oder abgelehnt. */
 function lageCandidates(stories, lagen, skip, minDays) {
   const has = new Set(); lagen.forEach(L => L.ids.forEach(id => has.add(id))); (skip || []).forEach(id => has.add(id));
   return stories.filter(st => st.days >= (minDays || LAGE_DAYS) && st.mem.filter(m => has.has(m.id)).length * 2 < st.mem.length);
 }
-/** Auftrag an Gemini Nano (rein): alter Stand + letzte Wendepunkte + neue Meldungen. */
-function lagePrompt(L, news) {
+/** Auftrag an Gemini Nano (rein): alter Stand + letzte Wendepunkte + neue Meldungen. redo (2.12) = Stand ohne den alten Text neu schreiben. */
+function lagePrompt(L, news, redo) {
   const day = d => fmtDay(d).replace(/ \d{4}$/, '');
-  const tl = L.tl.slice(-3).map(e => '- ' + day(e.d) + ': ' + e.x).join('\n');
+  const x = redo ? '' : L.x, tl = L.tl.slice(redo ? -6 : -3).map(e => '- ' + day(e.d) + ': ' + e.x).join('\n');
   const nl = news.slice(-6).map(n => '- ' + (n.seen ? day(n.seen) + ' ' : '') + (n.src ? '(' + n.src + ') ' : '') + n.t + (n.s && n.s !== n.t ? ' – ' + String(n.s).slice(0, 200) : '')).join('\n').slice(0, 2400);
   return 'Du führst ein Lagebild zu einer Nachrichtengeschichte, die ein Leser seit Tagen verfolgt.\n\nGeschichte: ' + L.t +
-    '\n\nBisheriger Stand:\n' + (L.x || '(noch keiner – schreibe ihn aus den Meldungen)') + (tl && L.x ? '\n\nLetzte Wendepunkte:\n' + tl : '') +
-    '\n\nNeue Meldungen:\n' + nl +
+    '\n\nBisheriger Stand:\n' + (x || '(noch keiner – schreibe ihn aus den Meldungen)') + (tl && (x || redo) ? '\n\nLetzte Wendepunkte:\n' + tl : '') +
+    (redo ? '\n\nMeldungen:\n' : '\n\nNeue Meldungen:\n') + nl +
     '\n\nAntworte auf Deutsch und nur mit dem, was im Stand und in den Meldungen steht – erfinde keine Details, Zahlen oder Folgen dazu. ' +
-    (L.x ? 'Bringen die neuen Meldungen nichts Wesentliches gegenüber dem Stand, antworte nur: NICHTS. Sonst antworte' : 'Antworte') + ' genau in diesem Format:\n' +
+    (x ? 'Bringen die neuen Meldungen nichts Wesentliches gegenüber dem Stand, antworte nur: NICHTS. Sonst antworte' : 'Antworte') + ' genau in diesem Format:\n' +
     'NEU: ein kurzer Satz, was sich geändert hat\nSTAND: höchstens fünf kurze Sätze zum aktuellen Stand der ganzen Geschichte\nFRAGEN: eine oder zwei offene Fragen, getrennt durch |';
 }
 /** Antwort von Nano auf lagePrompt (rein): {nothing} oder {neu, stand, fragen[]}. */
@@ -2272,11 +2375,15 @@ function lageLines(el, lagen, today) {
 }
 
 // ---- Lauf: nach dem Gedaechtnis (deepen), Nano danach
+function lageBases(L, ref) { L.m.concat(L.neg || []).forEach(m => { if (!m.v && m.q) m.v = unpackVec(m.q); if (m.v) m.b = baseOf(m.v, ref); }); }
 function lageStep(ed, P, ref, today) {
   const act = lage.list;
-  act.forEach(L => L.m.forEach(m => { if (!m.v && m.q) m.v = unpackVec(m.q); if (m.v) m.b = baseOf(m.v, ref); }));
+  act.forEach(L => lageBases(L, ref));
   const asg = lageAssign(P.map(x => ({ id: x.id, v: x.v, b: x.b, t: x.it.t })), act, LAGE_THR);
   const el = ed.lage = { by: {}, k: {}, todo: {}, neu: {}, still: {}, sug: null };
+  const pa = lage.ask;   // 2.12: hoechstens eine Rueckfrage am Tag; eine offene bleibt beim Aktualisieren stehen
+  if (!pa || pa.d !== today) { const a = lageAskPick(P.map(x => ({ id: x.id, v: x.v, b: x.b, t: x.it.t })), act, asg, LAGE_THR); if (a) { el.ask = a; lage.ask = Object.assign({ d: today }, a); } }
+  else if (!pa.done && ed.ids.indexOf(pa.id) >= 0 && lageById(pa.lid)) el.ask = { id: pa.id, lid: pa.lid, k: pa.k, in: pa.in };
   lageTake(ed, el, asg, P, today);
   const pl = ed.lagePrev; delete ed.lagePrev;   // Aktualisieren am selben Tag: das Neue vom Morgen bleibt stehen (makeEdition gibt es weiter)
   if (pl) Object.keys(pl.neu || {}).concat(Object.keys(pl.still || {})).forEach(lid => { if (el.todo[lid]) return; if ((pl.neu || {})[lid]) el.neu[lid] = pl.neu[lid]; else el.still[lid] = 1; });
@@ -2294,7 +2401,7 @@ function lageTake(ed, el, asg, P, today) {
     el.by[id] = L.id; el.k[id] = asg[id].k;
     if (L.ids.indexOf(id) >= 0) return;
     (el.todo[L.id] = el.todo[L.id] || []).push(id);
-    lageAdd(L, [{ id, v: x.v, t: x.it.t, s: x.it.s, src: srcName(x.it), seen: today }], today);
+    lageAdd(L, [{ id, v: x.v, t: x.it.t, s: x.it.s, src: srcName(x.it), seen: today, k: asg[id].kw || asg[id].k == null ? undefined : asg[id].k }], today);
     if (L.state === 'rest') L.state = 'on';
   });
   Object.keys(el.todo).forEach(lid => {   // ohne Nano (oder bis es fertig ist): Titel als Zeitleisten-Eintrag
@@ -2305,33 +2412,62 @@ function lageTake(ed, el, asg, P, today) {
     if (L.tl.length > LAGE_TL && !Nano.ready()) lageFold(L, '');
   });
 }
-const lageBusy = new WeakSet();
-async function lageNano(ed, today) {
-  const el = ed.lage; if (!el || !Nano.ready() || lageBusy.has(el)) return;
-  lageBusy.add(el);
-  try { await lageNanoRun(ed, el, today); } finally { lageBusy.delete(el); }
+let lageQ = Promise.resolve();   // 2.12: eins nach dem anderen, damit eine Korrektur nicht mit einem laufenden Auftrag kollidiert
+function lageNano(ed, today) {
+  lageQ = lageQ.then(async () => {
+    if (!Nano.ready()) return;
+    await lageRedo(today);
+    if (ed && ed.lage) await lageNanoRun(ed, ed.lage, today);
+  }).catch(e => console.warn('Lagebilder', e));
+  return lageQ;
+}
+/** Meldungen von heute, die Nano erst noch einarbeitet (rein). */
+function lagePending(lid, els) {
+  const out = new Set();
+  els.forEach(el => { if (el && (el.todo || {})[lid] && !(el.neu || {})[lid] && !(el.still || {})[lid]) el.todo[lid].forEach(id => out.add(id)); });
+  return out;
+}
+const lageEls = ed => ed ? [ed.lage, (ed.eve || {}).lage].filter(Boolean) : [];
+/** 2.12: nach einer Korrektur den Stand aus den passenden Meldungen neu schreiben. L.redo zaehlt die Versuche; nach 3 Fehlern lieber kein Stand als ein falscher. */
+async function lageRedo(today) {
+  for (const L of lage.list.filter(l => l.redo)) {
+    const te = todayEd(), pend = lagePending(L.id, lageEls(te && te.date === today ? te : null)), mem = L.m.filter(m => !pend.has(m.id)), rev = L.rev || 0;
+    if (!mem.length) { L.x = ''; L.q = []; delete L.redo; }
+    else {
+      try {
+        const r = parseLage(await Nano.prompt(lagePrompt(L, mem, true)));
+        if ((L.rev || 0) !== rev) continue;   // inzwischen noch eine Korrektur: deren Lauf kommt gleich
+        if (!r.stand) throw new Error('kein Stand');
+        L.x = r.stand; L.q = r.fragen || []; delete L.redo;
+      } catch (e) { if (++L.redo > NANO_TRY) { L.x = ''; L.q = []; delete L.redo; } }
+    }
+    saveLage(); rerenderToday(); lageAgain(L.id);
+  }
 }
 async function lageNanoRun(ed, el, today) {
   for (const lid of Object.keys(el.todo || {})) {
-    if (el.neu[lid] || el.still[lid] || ((el.err || {})[lid] || 0) >= NANO_TRY) continue;
-    const L = lageById(lid); if (!L) continue;
-    const news = el.todo[lid].map(id => itemById(id, ed)).filter(Boolean).map(it => ({ t: it.t, s: it.sum || it.s, src: srcName(it) }));
+    if (!el.todo[lid] || el.neu[lid] || el.still[lid] || ((el.err || {})[lid] || 0) >= NANO_TRY) continue;
+    const L = lageById(lid); if (!L || L.redo) continue;
+    const ids = el.todo[lid], rev = L.rev || 0, keep = (el.keep || {})[lid];   // keep: das Neue von vorher, wenn du etwas dazugelegt hast
+    const news = ids.map(id => itemById(id, ed)).filter(Boolean).map(it => ({ t: it.t, s: it.sum || it.s, src: srcName(it) }));
     try {
       const r = parseLage(await Nano.prompt(lagePrompt(L, news)));
+      if ((L.rev || 0) !== rev) continue;   // 2.12: unterdessen korrigiert, Antwort verwerfen
       if (r.nothing && L.x) {
-        el.still[lid] = 1;
-        el.todo[lid].forEach(id => { if (ed.deep && ed.deep.nothing) ed.deep.nothing[id] = 1; });
+        if (keep) el.neu[lid] = keep; else el.still[lid] = 1;
+        ids.forEach(id => { if (ed.deep && ed.deep.nothing) ed.deep.nothing[id] = 1; });
         const last = L.tl[L.tl.length - 1];   // reiner Titel-Eintrag nur aus diesen Meldungen: weg
-        if (last && last.raw && last.d === today && last.ids.every(id => el.todo[lid].indexOf(id) >= 0)) L.tl.pop();
+        if (last && last.raw && last.d === today && last.ids.every(id => ids.indexOf(id) >= 0)) L.tl.pop();
       } else if (r.nothing) el.still[lid] = 1;   // noch ohne Stand und trotzdem nichts: Titel in der Zeitleiste reicht
-      else { lageApply(L, r, today, el.todo[lid], false); el.neu[lid] = r.neu || (r.stand || '').split(/(?<=[.!?])\s+/)[0]; }
+      else { lageApply(L, r, today, ids, false); el.neu[lid] = (keep ? keep + ' ' : '') + (r.neu || (r.stand || '').split(/(?<=[.!?])\s+/)[0]); }
       if (el.err) delete el.err[lid];
+      if (el.keep) delete el.keep[lid];
       if (L.tl.length > LAGE_TL) {
         let tx = ''; try { tx = String(await Nano.prompt(lageFoldPrompt(L.tl.slice(0, 4)))).replace(/^\s*[-*•]\s*/gm, '').replace(/\s+/g, ' ').trim().slice(0, 300); } catch (e) { }
-        lageFold(L, tx);
+        if ((L.rev || 0) === rev) lageFold(L, tx);
       }
     } catch (e) { el.err = el.err || {}; el.err[lid] = (el.err[lid] || 0) + 1; }   // Fehler ist nicht "nichts Neues": spaeter nochmal
-    saveLage(); saveAll(); rerenderToday();
+    saveLage(); saveAll(); rerenderToday(); lageAgain(lid);
   }
 }
 /** Neues Lagebild anlegen (Vorschlag, ⋯-Menue, Verfolgen). mem aelteste zuerst. */
@@ -2340,7 +2476,7 @@ async function lageCreate(t, mem) {
   lage.list.push(L); lageTidy(lage.list, today); saveLage(); syncEvening();
   if (Nano.ready() && mem.length) {
     toast('🗺 Lagebild angelegt – Gemini Nano schreibt den Stand …');
-    try { lageApply(L, parseLage(await Nano.prompt(lagePrompt(L, mem.slice(-6)))), today, [], true); saveLage(); } catch (e) { }
+    try { const r = parseLage(await Nano.prompt(lagePrompt(L, mem.slice(-6)))); if (!L.rev) { lageApply(L, r, today, [], true); saveLage(); } } catch (e) { }
   } else toast('🗺 Lagebild angelegt');
   return L;
 }
@@ -2359,13 +2495,108 @@ async function lageFromItem(it) {
   if (!vecOf(it.id) && (MEMDB.map.get(it.id) || {}).seen) self.seen = MEMDB.map.get(it.id).seen;
   return lageCreate(it.t, mem.concat([self]));
 }
-function lageNo(L, id) {
-  if (L.no.indexOf(id) < 0) L.no.push(id);
+/** Eine Meldung aus der Geschichte nehmen (2.12, rein bis auf L): Mitglied, Zeitleiste; Eintraege, an denen sie beteiligt war, fallen auf eine passende Schlagzeile zurueck. -> war sie drin? */
+function lageDrop(L, id, titleOf) {
+  const hit = L.ids.indexOf(id) >= 0;
   L.ids = L.ids.filter(x => x !== id); L.m = L.m.filter(m => m.id !== id);
-  L.tl.forEach(e => { e.ids = (e.ids || []).filter(x => x !== id); });
-  L.tl = L.tl.filter(e => !(e.raw && !e.ids.length));
-  db.eds.forEach(e => { if (e.lage && e.lage.by && e.lage.by[id] === L.id) delete e.lage.by[id]; });
-  saveLage(); saveAll();
+  L.tl = L.tl.filter(e => {
+    if ((e.ids || []).indexOf(id) < 0) return true;
+    e.ids = e.ids.filter(x => x !== id);
+    if (e.old) return e.ids.length > 0;
+    const t = e.ids.map(titleOf).filter(Boolean)[0]; if (t) { e.x = t; e.raw = 1; }
+    return e.ids.length > 0;
+  });
+  return hit;
+}
+/** Beispiel merken (2.12, rein bis auf L): y 1 passt / 0 passt nicht; ex {id, q, t, k}. k = Passung bei der Zuordnung, fehlt bei Stichwort-Treffern. */
+function lageLearn(L, ex, y) {
+  L.log = (L.log || []).filter(x => x.id !== ex.id).concat([Object.assign({ id: ex.id, y }, ex.k == null || ex.k >= 1 ? {} : { k: ex.k })]).slice(-LAGE_LOG);
+  L.neg = (L.neg || []).filter(n => n.id !== ex.id); L.no = (L.no || []).filter(x => x !== ex.id);
+  if (!y) { L.no.push(ex.id); L.neg = L.neg.concat([{ id: ex.id, q: ex.q || '', t: ex.t || '' }]).slice(-LAGE_NEG); }
+  else { const m = L.m.find(x => x.id === ex.id); if (m) { m.pin = 1; lageTrim(L); } }
+}
+/** „Neu“ von heute nach dem Herausnehmen (2.12, rein bis auf el): bleibt nichts uebrig, verschwindet es, sonst schreibt Nano es aus dem Rest neu. */
+function lageElDrop(el, L, id, today) {
+  const lid = L.id, was = (el.by || {})[id] === lid || ((el.todo || {})[lid] || []).indexOf(id) >= 0;
+  if (!was) return;
+  delete el.by[id]; if (el.k) delete el.k[id];
+  const rest = L.m.filter(m => m.seen === today && el.by[m.id] === lid).map(m => m.id);
+  ['neu', 'still', 'err', 'keep', 'todo'].forEach(k => { if (el[k]) delete el[k][lid]; });
+  if (rest.length) el.todo[lid] = rest;
+}
+/** „Passt nicht“: herausnehmen, als Gegenbeispiel merken, Stand und Neues neu schreiben lassen. */
+function lageNo(L, id, k) {
+  const today = ymd(Date.now()), it = db.items.find(i => i.id === id) || {}, m = L.m.find(x => x.id === id) || {}, v = vecOf(id);
+  lageLearn(L, { id, q: m.q || (v ? packVec(v) : ''), t: m.t || it.t || '', k: m.k != null ? m.k : k }, 0);
+  const titleOf = x => (L.m.find(y => y.id === x) || db.items.find(i => i.id === x) || {}).t;
+  const hit = lageDrop(L, id, titleOf);
+  L.rev = (L.rev || 0) + 1;
+  if (hit) L.redo = 1;
+  const ev = (todayEd() || {}).eve;   // am Feierabend bleibt die Meldung stehen, nur nicht mehr unter dem Lagebild
+  if (ev && ev.lage && (ev.lage.by || {})[id] === L.id && (ev.top = ev.top || []).indexOf(id) < 0) ev.top.push(id);
+  db.eds.forEach(e => lageEls(e).forEach(el => {
+    if (e.date === today) lageElDrop(el, L, id, today);
+    else if (el.by && el.by[id] === L.id) { delete el.by[id]; if (!Object.values(el.by).some(x => x === L.id)) ['neu', 'todo', 'still'].forEach(q => { if (el[q]) delete el[q][L.id]; }); }
+  }));
+  const te = todayEd(); if (te && te.deep && te.deep.nothing && !(te.deep.known || {})[id]) delete te.deep.nothing[id];
+  saveLage(); saveAll(); syncEvening();
+}
+/** Vektor einer Meldung, notfalls jetzt berechnen; ohne Modell null. */
+async function vecTry(it) {
+  if (!it || !it.id) return null;
+  try { if (db.settings.memory !== false) { await memLoad(); if (!vecOf(it.id) && await embInit() === 'bereit') await ensureVecs([it]); } } catch (e) { }
+  return vecOf(it.id);
+}
+/** Passung jetzt messen, fuer eine Meldung, die die App nicht zugeordnet hatte. */
+function lageProbe(L, it, v) {
+  const all = [...MEMDB.map.values()].filter(m => m.v).map(m => m.v);
+  if (!v || all.length < 20) return null;
+  const ref = sampleOf(all, 150); lageBases(L, ref);
+  const k = lageScore({ id: it.id, v, b: baseOf(v, ref), t: it.t }, L).k;
+  return k < 0 ? null : Math.round(k * 1000) / 1000;
+}
+/** „Gehoert zu …“: zuordnen oder verschieben; ed = Ausgabe (auch die am Feierabend), in der die Meldung steht. */
+async function lageYes(L, it, ed, k) {
+  const today = ymd(Date.now()), v = await vecTry(it), old = lageOf(it.id);
+  if (lage.list.indexOf(L) < 0) return;
+  if (old && old !== L) lageNo(old, it.id);
+  if (old !== L) {
+    const kk = k != null ? k : lageProbe(L, it, v), te = todayEd();
+    const tgt = te && ed === te.eve ? te.eve : te && ed && (ed === te || ed.date === today) && te.by !== 'claude' ? te : null;
+    L.no = (L.no || []).filter(x => x !== it.id);
+    if (tgt) {
+      const el = tgt.lage = tgt.lage || { by: {}, k: {}, todo: {}, neu: {}, still: {} };
+      if (el.neu[L.id] || el.still[L.id]) { if (el.neu[L.id]) (el.keep = el.keep || {})[L.id] = el.neu[L.id]; delete el.neu[L.id]; delete el.still[L.id]; delete el.todo[L.id]; }
+      lageTake(tgt, el, { [it.id]: { lid: L.id, k: kk } }, [{ id: it.id, v, it }], today);
+    } else {   // aus einer frueheren Ausgabe: am richtigen Tag einsortieren, Stand neu schreiben
+      const d = ed && ed.date || today, e = L.tl.find(x => (x.d2 ? x.d <= d && d <= x.d2 : x.d === d));
+      lageAdd(L, [{ id: it.id, v, t: it.t, s: it.s, src: srcName(it), seen: d, k: kk == null ? undefined : kk }], d);
+      L.m.sort((a, b) => a.seen < b.seen ? -1 : a.seen > b.seen ? 1 : 0);
+      if (e) (e.ids = e.ids || []).push(it.id); else { L.tl.push({ d, x: it.t, ids: [it.id], raw: 1 }); L.tl.sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0); while (L.tl.length > LAGE_TL) lageFold(L, ''); }
+      if (d > L.last) L.last = d;
+      L.redo = 1;
+    }
+    L.rev = (L.rev || 0) + 1;
+    lageLearn(L, { id: it.id, t: it.t, k: kk }, 1);
+    lageTidy(lage.list, today);
+    saveLage(); saveAll(); syncEvening(); lageNano(tgt, today);
+  } else { lageLearn(L, { id: it.id, t: it.t, k }, 1); saveLage(); }
+  rerenderToday();
+}
+/** „Passt nicht“ aus der Oberflaeche: Vektor notfalls nachladen, danach schreibt Nano neu. */
+async function lageNoUi(L, it, k) {
+  if (!(L.m.find(m => m.id === it.id) || {}).q) await vecTry(it);
+  lageNo(L, it.id, k); rerenderToday();
+  const te = todayEd(), today = ymd(Date.now());
+  lageNano(te, today); if (te && te.eve) lageNano(te.eve, today);
+}
+/** Auswahl „Gehoert zu …“ (aktive zuerst, dann ruhende). */
+function lagePickOpen(it, ed) {
+  const cur = lageOf(it.id), ls = lage.list.filter(L => L !== cur).sort((a, b) => (a.state === 'on' ? 0 : 1) - (b.state === 'on' ? 0 : 1) || (a.last < b.last ? 1 : -1));
+  openModal('<h3>Gehört zu …</h3><div class="muted small" style="margin-bottom:8px">' + esc(it.t) + '</div>' +
+    ls.map(L => '<button class="block ghost" data-lpick="' + L.id + '">🗺 ' + esc(L.t) + (L.state === 'rest' ? ' <span class="muted small">(ruht)</span>' : '') + '</button>').join('') + '<button class="block ghost" id="lp-x">Abbrechen</button>');
+  $('lp-x').onclick = () => closeModal();
+  document.querySelectorAll('#modal [data-lpick]').forEach(b => b.onclick = () => { const L = lageById(b.dataset.lpick); closeModal(); if (!L) return; toast('Gemerkt: gehört zu „' + L.t.slice(0, 40) + '“'); lageYes(L, it, ed); });
 }
 function lageEnd(L) {
   lage.list = lage.list.filter(x => x !== L);
@@ -2377,14 +2608,22 @@ function lageEnd(L) {
 function lageTodayHtml(ed) {
   const el = ed.lage; if (!el || db.settings.lage === false) return '';
   const lines = lageLines(el, lage.list, ymd(Date.now())).slice(0, LAGE_MAX), busy = Nano.ready();
-  if (!lines.length && !el.sug) return '';
+  const ask = el.ask && lageById(el.ask.lid), askIt = ask && itemById(el.ask.id, ed);
+  if (!lines.length && !el.sug && !askIt) return '';
   return '<div class="glance lage"><h4>Lage heute</h4>' + lines.map(l => '<a href="#" data-lage="' + l.id + '"><span>🗺 Lage</span><b class="grow" style="font-weight:600">' + esc(l.t) + '</b></a>' +
     '<div class="lx small">' + (l.neu ? '<b>neu:</b> ' + esc(l.neu) : l.fresh && l.still ? '<span class="muted">heute angelegt</span>' : l.still ? '<span class="muted">nichts Neues</span>' : busy && !l.err ? '<span class="muted">✨ Gemini Nano schreibt fort …</span>' : '<span class="muted">' + l.n + (l.n === 1 ? ' neue Meldung' : ' neue Meldungen') + '</span>') + '</div>').join('') +
+    (askIt ? '<div class="lsug small"><div>Gehört das zu 🗺 <b>' + esc(ask.t) + '</b>?<br>„' + esc(askIt.t) + '“</div><div class="row" style="margin-top:6px"><button class="small grow" data-lask="1">Ja</button><button class="small ghost grow" data-lask="0">Nein</button></div></div>' : '') +
     (el.sug ? '<div class="lsug small"><div>Neues Lagebild? <b>' + esc(el.sug.t) + '</b> <span class="muted">(an ' + el.sug.days + ' Tagen in deiner Zeitung)</span></div><div class="row" style="margin-top:6px"><button class="small grow" data-lsug="1">🗺 Anlegen</button><button class="small ghost grow" data-lsug="0">Nein danke</button></div></div>' : '') +
     '</div>';
 }
 function bindLage(sel, ed) {
   document.querySelectorAll(sel + ' [data-lage]').forEach(a => a.onclick = e => { e.preventDefault(); lageOpen(a.dataset.lage); });
+  document.querySelectorAll(sel + ' [data-lask]').forEach(b => b.onclick = () => {   // 2.12: Grenzfall beantwortet
+    const a = ed && ed.lage && ed.lage.ask, L = a && lageById(a.lid), it = a && itemById(a.id, ed); if (!L || !it) return;
+    delete ed.lage.ask; if (lage.ask) lage.ask.done = 1;
+    if (b.dataset.lask === '1') { toast('Gemerkt: passt dazu'); lageYes(L, it, ed, a.k); } else { toast('Gemerkt: passt nicht dazu'); lageNoUi(L, it, a.k); }
+    saveLage(); saveAll();
+  });
   document.querySelectorAll(sel + ' [data-lsug]').forEach(b => b.onclick = async () => {
     const sug = ed && ed.lage && ed.lage.sug; if (!sug) return;
     ed.lage.sug = null; saveAll();
@@ -2401,8 +2640,10 @@ function bindLage(sel, ed) {
 function lagePageHtml(L) {
   const day = d => fmtDay(d).replace(/ \d{4}$/, '');
   const link = id => { const it = db.items.find(i => i.id === id), m = L.m.find(x => x.id === id); const t = (it || m || {}).t, src = it ? srcName(it) : m && m.src; return it && it.l ? '<a href="' + esc(it.l) + '" target="_blank" rel="noopener">' + esc(src || 'Quelle') + '</a>' : ''; };
-  return '<h3>🗺 ' + esc(L.t) + '</h3>' +
+  const lr = L.log || [], ln = lr.filter(x => !x.y).length;
+  return '<h3 data-lp="' + L.id + '">🗺 ' + esc(L.t) + '</h3>' +
     '<div class="muted small">' + (L.state === 'rest' ? 'ruht (3 Wochen nichts Neues) · ' : '') + 'seit ' + esc(day(ymd(L.at))) + ' · ' + L.ids.length + (L.ids.length === 1 ? ' Meldung' : ' Meldungen') + '</div>' +
+    (L.redo ? '<div class="muted small" style="margin-top:6px">✨ Nach deiner Korrektur wird der Stand neu geschrieben' + (Nano.ready() ? ' …' : ', sobald Gemini Nano bereit ist.') + '</div>' : '') +
     (L.x ? '<div class="sum"><b>Stand (Gemini Nano)</b>' + esc(L.x) + '</div>' : '<div class="muted small" style="margin:8px 0">Den Stand schreibt Gemini Nano, sobald es auf dem Gerät bereit ist. Bis dahin: die Zeitleiste aus den Schlagzeilen.</div>') +
     (L.q.length ? '<div class="small" style="margin-top:8px"><b>Offene Fragen</b><ul>' + L.q.map(q => '<li>' + esc(q) + '</li>').join('') + '</ul></div>' : '') +
     '<div class="small" style="margin-top:8px"><b>Zeitleiste</b></div><ol class="tl small">' + L.tl.slice().reverse().map(e => {
@@ -2413,15 +2654,20 @@ function lagePageHtml(L) {
       const it = db.items.find(i => i.id === m.id) || {};
       return '<li><span class="muted">' + esc(day(m.seen)) + ' ' + esc(m.src || '') + ':</span> ' + (it.l ? '<a href="' + esc(it.l) + '" target="_blank" rel="noopener">' + esc(m.t) + '</a>' : esc(m.t)) + ' <a href="#" class="muted" data-lno="' + esc(m.id) + '" title="passt nicht">✕</a></li>';
     }).join('') + '</ul>' +
+    (lr.length ? '<div class="muted small">Aus deinen Korrekturen gelernt: ' + (lr.length - ln) + ' passend, ' + ln + ' unpassend · Schwelle ' + lageThr(L).toFixed(3).replace('.', ',') + '</div>' : '') +
     '<div class="row" style="margin-top:10px">' + (Speak.status() === 'bereit' ? '<button class="small grow" id="lg-speak">🔊 Vorlesen</button>' : '') + '<button class="small ghost grow" id="lg-fu">🔖 an Fundus</button><button class="small ghost grow" id="lg-share">Teilen</button></div>' +
     (L.state === 'rest' ? '<button class="block ghost small" id="lg-wake" style="margin-top:8px">Wieder aufnehmen</button>' : '') +
     '<button class="block ghost small" id="lg-end" style="margin-top:8px">Lagebild beenden (kommt nicht wieder als Vorschlag)</button>' +
     '<button class="block ghost" id="lg-x" style="margin-top:8px">Schließen</button>';
 }
+/** Offene Lagebild-Seite auffrischen, wenn Nano im Hintergrund fertig ist (nicht mitten im Vorlesen verschieben: Scrollstand bleibt). */
+let lagePageRe = null;
+function lageAgain(lid) { const h = document.querySelector('#modal.on [data-lp]'); if (h && h.dataset.lp === lid && lagePageRe) { const y = $('modal-sheet').scrollTop; lagePageRe(); $('modal-sheet').scrollTop = y; } }
 function lageOpen(lid) {
   const L = lageById(lid); if (!L) { toast('Dieses Lagebild gibt es nicht mehr'); return; }
   openModal(lagePageHtml(L));
   const again = () => { $('modal-sheet').innerHTML = lagePageHtml(L); bindPage(); };
+  lagePageRe = again;
   const bindPage = () => {
     if ($('lg-speak')) $('lg-speak').onclick = () => Speak.start(lageSpeech(L), 0);
     $('lg-fu').onclick = () => { if (bridge && bridge.shareToFundus) bridge.shareToFundus(lageText(L)); else shareText(lageText(L)); };
@@ -2429,7 +2675,7 @@ function lageOpen(lid) {
     if ($('lg-wake')) $('lg-wake').onclick = () => { L.state = 'on'; L.last = ymd(Date.now()); lageTidy(lage.list, L.last); saveLage(); again(); };
     $('lg-end').onclick = () => { lageEnd(L); closeModal(); toast('Lagebild beendet'); rerenderToday(); if ($('s-archive').classList.contains('active')) renderLagen(); };
     $('lg-x').onclick = closeModal;
-    document.querySelectorAll('#modal [data-lno]').forEach(a => a.onclick = e => { e.preventDefault(); lageNo(L, a.dataset.lno); again(); rerenderToday(); });
+    document.querySelectorAll('#modal [data-lno]').forEach(a => a.onclick = e => { e.preventDefault(); const id = a.dataset.lno, it = db.items.find(i => i.id === id) || { id, t: (L.m.find(m => m.id === id) || {}).t }; lageNoUi(L, it).then(() => lageAgain(L.id)); });
   };
   bindPage();
 }
@@ -2579,7 +2825,7 @@ function eveGroup(asg, P, per) {
 }
 /** Regeln fuer Android (rein, Format wie watchSpecs): Stichwoerter der aktiven Lagebilder. */
 function eveSpecs(lagen) {
-  return lagen.filter(L => L.state === 'on' && L.w && L.w.length >= 2).map(L => { const w = L.w.slice(0, 8); return { id: L.id, label: L.t, w, min: Math.max(2, Math.ceil(0.4 * w.length)) }; });
+  return lagen.filter(L => L.state === 'on').map(L => ({ L, w: lageWords(L).slice(0, 8) })).filter(x => x.w.length >= 2).map(({ L, w }) => { return { id: L.id, label: L.t, w, min: Math.max(2, Math.ceil(0.4 * w.length)) }; });
 }
 /** Schon bekannte Schlagzeilen (rein, gefaltet wie in MbEvening.java), damit Android nur wirklich Neues meldet. */
 function eveKnown(items, specs, from) {
@@ -2620,7 +2866,7 @@ async function evening(force) {
         P.forEach(x => { x.v = vecOf(x.id); });
         ref = sampleOf([...MEMDB.map.values()].filter(m => m.v).map(m => m.v).concat(P.filter(x => x.v).map(x => x.v)), 150);
         P.forEach(x => { if (x.v) x.b = baseOf(x.v, ref); });
-        act.forEach(L => L.m.forEach(m => { if (!m.v && m.q) m.v = unpackVec(m.q); if (m.v) m.b = baseOf(m.v, ref); }));
+        act.forEach(L => lageBases(L, ref));
       }
       asg = lageAssign(P, act, LAGE_THR);
     }
@@ -2635,7 +2881,7 @@ async function evening(force) {
     eve.top = oldTop.concat(tr.ids.slice(0, Math.max(0, 5 - oldTop.length))); eve.meta = Object.assign({}, old ? old.meta : {}, tr.meta); eve.n = (old ? old.n || 0 : 0) + cands.length;
     eve.top.forEach(id => { if (eve.ids.indexOf(id) < 0) eve.ids.push(id); });
     lageTake(eve, eve.lage, sel, P, today);
-    ed.eve = eve; saveLage(); saveAll();
+    ed.eve = eve; saveLage(); saveAll(); archSoon();
     if (ref) { try { await memPut(P.filter(x => sel[x.id] && x.v).map(x => memRec(x.it, today))); } catch (e) { } }
     radarScan(); syncEvening();
     const nLage = Object.keys(sel).length;
@@ -3056,7 +3302,7 @@ function renderTopics() {
     '<div class="row" style="margin-top:6px;padding-left:12px"><span class="grow small">Tagesform aus HealthLog (Oura) mit Kurzanalyse</span><input type="checkbox" id="st-form" style="width:auto"' + (s.form !== false ? ' checked' : '') + '></div>' +
     '<div class="row" style="margin-top:6px;padding-left:12px"><span class="grow small">Termine: Wirtschaftsdaten, Quartalszahlen</span><input type="checkbox" id="st-cal" style="width:auto"' + (s.cal !== false ? ' checked' : '') + '></div>' +
     '<div class="row" style="margin-top:6px;padding-left:12px"><span class="grow small">Kurse (MSCI World, DAX, Nasdaq, KOSPI, BTC, ETH)</span><input type="checkbox" id="st-q" style="width:auto"' + (s.quotes !== false ? ' checked' : '') + '></div>' +
-    '<div class="row" style="margin-top:12px"><span class="grow">Gedächtnis<div class="muted small">Klappt Bekanntes ein, zeigt nur das Neue, führt Doppeltes zusammen, verbindet mit Fundus. Läuft auf dem Gerät.</div></span><input type="checkbox" id="st-mem" style="width:auto"' + (s.memory !== false ? ' checked' : '') + '></div>' +
+    '<div class="row" style="margin-top:12px"><span class="grow">Gedächtnis<div class="muted small">Klappt Bekanntes ein, zeigt nur das Neue, führt Doppeltes zusammen, verbindet mit Fundus. Läuft auf dem Gerät.<span id="st-arch"></span></div></span><input type="checkbox" id="st-mem" style="width:auto"' + (s.memory !== false ? ' checked' : '') + '></div>' +
     '<div style="margin-top:12px"><span>Stummwörter<div class="muted small">Meldungen mit diesen Wörtern kommen nicht mehr (Titel oder Anriss), mit Komma trennen. Auch über ⋯ an jeder Meldung.</div></span><input id="st-mute" placeholder="z. B. Dschungelcamp, Bachelor" value="' + esc((s.muteWords || []).join(', ')) + '"></div>' +
     '<div class="row" style="margin-top:12px"><span class="grow">Wächter tagsüber<div class="muted small">Um 10, 13, 16 und 19 Uhr schaut Android in die Schlagzeilen: Neues zu verfolgten Geschichten und Wächter-Wörtern meldet sich, höchstens zweimal am Tag.' + (db.follow.length ? ' Gerade ' + db.follow.length + (db.follow.length === 1 ? ' verfolgte Geschichte' : ' verfolgte Geschichten') + '.' : '') + '</div></span><input type="checkbox" id="st-watch" style="width:auto"' + (s.watch !== false ? ' checked' : '') + '></div>' +
     '<div style="margin-top:6px;padding-left:12px"><span class="small">Wächter-Wörter (zählen auch in der Ausgabe mehr)</span><input id="st-watchw" placeholder="z. B. Nvidia, Würzburg Baskets" value="' + esc((s.watchWords || []).join(', ')) + '"></div>' +
@@ -3078,6 +3324,7 @@ function renderTopics() {
   $('st-theme').onchange = e => { s.theme = e.target.value; saveAll(); applyTheme(); };
   $('st-sur').onchange = e => { s.surprises = +e.target.value; saveAll(); renderTopics(); };
   $('st-num').onchange = e => { s.numbers = e.target.checked; saveAll(); syncMorning(); if (s.numbers && !db.nums) fetchNumbers(false).then(() => renderToday()).catch(() => {}); };
+  if (s.memory !== false) archCount().then(n => { if ($('st-arch') && n) $('st-arch').textContent = ' Dein Wissensspeicher: ' + n + (n === 1 ? ' Meldung.' : ' Meldungen.'); }).catch(() => { });   // 2.12
   $('st-mem').onchange = e => { s.memory = e.target.checked; saveAll(); };
   $('st-form').onchange = e => { s.form = e.target.checked; saveAll(); };
   $('st-cal').onchange = e => { s.cal = e.target.checked; saveAll(); };
@@ -3654,6 +3901,27 @@ window.mbTests = function () {
   t('Lagebild: Vorschlag ab 3 Tagen, nicht doppelt, nicht abgelehnt', lageCandidates([{ t: 'A', days: 3, mem: [{ id: 'a1' }, { id: 'a2' }] }, { t: 'B', days: 2, mem: [{ id: 'b1' }] }, { t: 'C', days: 4, mem: [{ id: 'c1' }, { id: 'c2' }] }, { t: 'D', days: 3, mem: [{ id: 'd1' }] }], [lg({ ids: ['c1'] })], ['d1'], 3).map(x => x.t).join(), 'A');
   t('Lagebild: Zeilen fuer „Lage heute“, Neues zuerst', lageLines({ by: { a: 'L1', b: 'L2', c: 'L2' }, todo: { L1: ['a'], L2: ['b'] }, neu: { L2: 'X' }, still: {} }, [lg({}), lg({ id: 'L2', t: 'Bayern' })]).map(l => l.id + ':' + (l.neu || (l.still ? 'still' : l.n))).join(), 'L2:X,L1:1');
   t('Vorlesen: Lage nach dem Briefing', speechParts({ date: '2026-12-13', brief: 'Viel los.' }, [], { lage: [{ t: 'Zinsen', neu: 'EZB senkt.' }] }).map(p => p.x).slice(1, 3).join(' | '), 'Heute wichtig. Viel los. | Lage Zinsen: EZB senkt.');
+  // 2.12: Lagebilder lernen aus Korrekturen, Wissensspeicher
+  t('Lage-Schwelle: ohne Beispiele Ausgangswert, einzelnes Beispiel wirkt wenig, zwei wirken', [lageThr(lg({}), 0.1), lageThr(lg({ log: [{ id: 'a', k: 0.11, y: 0 }] }), 0.1), lageThr(lg({ log: [{ id: 'a', k: 0.13, y: 0 }] }), 0.1),
+    lageThr(lg({ log: [{ id: 'a', k: 0.13, y: 0 }, { id: 'b', k: 0.128, y: 0 }] }), 0.1), lageThr(lg({ log: [{ id: 'a', k: 0.082, y: 1 }] }), 0.1), lageThr(lg({ log: [{ id: 'a', y: 0 }] }), 0.1)].join(), '0.1,0.115,0.1,0.135,0.08,0.1');
+  t('Lage-Schwelle: bleibt in den Grenzen', [lageThr(lg({ log: [1, 2, 3, 4, 5].map(i => ({ id: 'a' + i, k: 0.3, y: 0 })) }), 0.1), lageThr(lg({ log: [1, 2, 3, 4, 5].map(i => ({ id: 'a' + i, k: 0.071, y: 1 })) }), 0.1)].join(), '0.1,0.07');
+  const nx = { id: 'n1', t: 'X', v: uv([0, 1], [1, 0.25]), b: 0.8 };
+  t('Lagebild: naeher am Gegenbeispiel bleibt draussen, fernes Gegenbeispiel stoert nicht', [Object.keys(lageAssign([nx], [lg({ m: lgM, neg: [{ id: 'g', t: 'G', v: uv([0, 1], [1, 0.25]), b: 0 }] })], 0.1)).length,
+    Object.keys(lageAssign([nx], [lg({ m: lgM, neg: [{ id: 'g', t: 'G', v: uv([5, 1]), b: 0 }] })], 0.1)).length].join(), '0,1');
+  t('Lage-Stichwoerter: nur Falsches zaehlt nicht mehr, Belegtes bleibt', [lageWords(lg({ t: 'Nvidia Schmuggel China', w: ['nvidia', 'schmuggel', 'china'], m: [{ id: 'a', t: 'Nvidia Schmuggel China' }, { id: 'b', t: 'Schmuggel nach China: Razzia' }], neg: [{ id: 'n', t: 'Nvidia China Quartalszahlen' }] })).join('+'),
+    lageWords(lg({ w: ['zinsen', 'ezb'] })).join('+')].join(), 'schmuggel+china,zinsen+ezb');
+  t('Lage-Stichwoerter: ruecken nach, wenn zu wenige bleiben', lageWords(lg({ t: 'Nvidia China', w: ['nvidia', 'china'], m: [{ id: 'a', t: 'Nvidia China' }, { id: 'b', t: 'Schmuggel Razzia Taiwan' }, { id: 'c', t: 'Razzia wegen Schmuggel' }], neg: [{ id: 'n', t: 'Nvidia China Zahlen' }] })).join('+'), 'schmuggel+razzia');
+  t('Lage lernen: ablehnen und wieder zuordnen', (() => { const L = lg({ m: [{ id: 'a', t: 'A' }] }); lageLearn(L, { id: 'a', t: 'A', q: 'q', k: 0.11 }, 0); const x = L.no.join() + L.neg.length + L.log[0].y; lageLearn(L, { id: 'a', t: 'A', k: 1 }, 1); return x + ' ' + L.no.length + L.neg.length + L.log.length + L.log[0].y + ' ' + L.m[0].pin + ' ' + L.log[0].k; })(), 'a10 0011 1 undefined');
+  t('Lage: Bestaetigtes bleibt beim Begrenzen, hoechstens 5', (() => { const L = lg({ m: Array.from({ length: 14 }, (_, i) => ({ id: 'i' + i, pin: i < 6 ? 1 : undefined })) }); lageTrim(L); return L.m.length + ' ' + L.m.map(m => m.id.slice(1)).join('.'); })(), '10 1.2.3.4.5.9.10.11.12.13');
+  t('Lage: Herausnehmen bereinigt die Zeitleiste', (() => { const L = lg({ ids: ['a', 'b', 'c'], m: [{ id: 'a' }, { id: 'b' }, { id: 'c' }], tl: [{ d: '1', x: 'Nano ueber a und b', ids: ['a', 'b'] }, { d: '2', x: 'nur b', ids: ['b'] }, { d: '3', x: 'C', ids: ['c'] }] }); const h = lageDrop(L, 'b', id => 'Titel ' + id); return h + ' ' + L.tl.map(e => e.x + (e.raw || '')).join('|') + ' ' + L.ids.join(''); })(), 'true Titel a1|C ac');
+  t('Lage heute: ohne die falsche Meldung neu oder ganz weg', (() => { const mk = () => ({ by: { a: 'L1', b: 'L1' }, k: {}, todo: { L1: ['a', 'b'] }, neu: { L1: 'falsch' }, still: {} }), D1 = '2026-12-10';
+    const e1 = mk(), e2 = mk(); lageElDrop(e1, lg({ m: [{ id: 'a', seen: D1 }] }), 'b', D1); delete e2.by.a; lageElDrop(e2, lg({ m: [] }), 'b', D1); return JSON.stringify([e1.todo, e1.neu, e2.todo, e2.neu, e2.by]); })(), '[{"L1":["a"]},{},{},{},{}]');
+  t('Lage: noch nicht Eingearbeitetes', [...lagePending('L1', [{ todo: { L1: ['a'] }, neu: { L1: 'x' } }, { todo: { L1: ['b'] }, neu: {} }, null])].join(), 'b');
+  t('Lage-Rueckfrage: knapp darunter, nicht zweimal, nicht bei klaren Faellen', (() => { const L = lg({ m: lgM }), k = lageScore(nx, L).k; const f = (d, o) => { const LL = Object.assign({}, L, o); const a = lageAskPick([nx], [LL], lageAssign([nx], [LL], k + d), k + d); return a ? a.id + a.in : '-'; };
+    return [f(0.02), f(-0.005), f(0.05), f(-0.05), f(0.02, { log: [{ id: 'n1', y: 0 }] }), f(0.02, { state: 'rest' })].join(); })(), 'n10,n11,-,-,-,-');
+  t('Lagebild: Auftrag nach Korrektur ohne alten Stand', (() => { const p = lagePrompt(lg({ x: 'FALSCH', tl: [{ d: '2026-12-09', x: 'Wende' }] }), [{ t: 'A' }], true); return [/FALSCH/.test(p), /NICHTS/.test(p), /Wende/.test(p)].join(); })(), 'false,false,true');
+  t('Speicher: Text nur von Gelesenem, Vorhandenes bleibt', (() => { const it = { id: 'a', t: 'T', s: 's', l: 'https://x' }; const a = archRec(it, 'q', '2026-12-10', 'S', null, { sg: 'o', x: 'Text' }), b = archRec(it, '', '2026-12-12', 'S', Object.assign({}, a, { x: 'alt' }), { sg: 'e', x: '' }), c = archRec(it, '', '2026-12-09', 'S', b, { r: 1, x: 'neu' });
+    return [a.x, b.x, b.sg, b.q, b.seen, c.x, c.seen, c.r, archSame(b, archRec(it, '', '2026-12-12', 'S', b, { sg: 'e' }))].join(); })(), ',alt,eo,q,2026-12-10,neu,2026-12-09,1,true');
   // 2.10: Bild des Tages, Text des Tages
   const apodX = '<rss xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:apod="https://science.nasa.gov/apod/"><channel><item><title>LBN 777: the Baby Eagle Nebula</title>' +
     '<link>https://science.nasa.gov/image-article/apod-2026-december-16-lbn-777/</link><pubDate>Wed, 16 Dec 2026 05:05:00 +0000</pubDate>' +

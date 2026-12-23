@@ -30,7 +30,7 @@ APK bauen über den Wrapper (Brücke `MbAndroid`, Schalter `-Online`):
 
 ```powershell
 cd "D:\claude code projects\morgenblatt"
-.\build.ps1 -VersionName "2.11.3" -VersionCode 23 -Release   # signiert -> dist\morgenblatt-<v>.apk
+.\build.ps1 -VersionName "2.12" -VersionCode 24 -Release   # signiert -> dist\morgenblatt-<v>.apk
 ```
 
 Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
@@ -155,6 +155,12 @@ HealthLog-Übergabe, Sicherung und Datenumzug nur an der Release-App prüfen. De
 - 2.11.2: `words()` merkt sich Ergebnisse (geteiltes Array, nie veraendern), `clusterItems` sucht ueber einen Wortindex. `makeEdition` gibt
   `eve`, `was` (vor dem Aktualisieren schon durch) und `lagePrev` weiter. `trimItems` (rein) begrenzt den Vorrat. `deepNano(ed)` ist der
   wiederaufnehmbare Nano-Teil von `deepen` (`NANO_TRY`, `el.err`). `MbWatch.clean`/`unescape` muss zu `stripHtml` passen (Bekanntes-Abgleich).
+- 2.12, Lagebilder lernen: `L.log` [{id, k, y}] -> `lageThr` (eigene Schwelle, `LAGE_THR` ist nur der Ausgangswert), `L.neg` (Gegenbeispiele mit Vektor),
+  `m.pin` (bestätigt), `lageWords` (statt `L.w` direkt, auch in `eveSpecs`), `lageScore`, `lageAskPick` -> `el.ask`/`lage.ask` (1x am Tag). Korrekturen
+  immer über `lageYes`/`lageNoUi`: sie erhöhen `L.rev` (laufende Nano-Antwort wird verworfen) und setzen `L.redo` (`lageRedo` schreibt den Stand neu).
+  Nano-Läufe hintereinander über `lageQ`. Rein: `lageThr`, `lageWords`, `lageScore`, `lageAskPick`, `lageLearn`, `lageDrop`, `lageElDrop`, `lagePending`.
+- 2.12, Wissensspeicher: IndexedDB `morgenblatt` Version 2, Store `arch` ohne Frist, getrennt von `mem` (14 Tage). `archSeed` (einmalig in `memLoad`, vor
+  dem Löschen), `archSync` (entprellt über `archSoon`), `archRec` (rein; Text `x` nur von Gelesenem). Browser: `mbDebug.arch()`.
 - Adresse (2.5): Seite unter `https://appassets.androidplatform.net/www/` (`AssetHost.java`),
   erster Start über `www/migrate.html` (`MbMigrate.java`) – localStorage hängt an der Adresse.
   Fundus: `MbAndroid.fundusIndex` -> `content://com.daniel.fundus.index/cards`, `openFundus`.
@@ -181,3 +187,6 @@ HealthLog-Übergabe, Sicherung und Datenumzug nur an der Release-App prüfen. De
 13. Lagebilder (2.9)
 14. Bild des Tages, Text des Tages (2.10)
 15. Termin-Radar, Feierabend-Ausgabe, Sonntagsausgabe (2.11)
+16. Lagebilder lernen aus Korrekturen, Wissensspeicher sammelt (2.12)
+17. Geplant: Kurzausgabe, Lernen durch Lesen, Warum für dich (2.13)
+18. Geplant: Wissensspeicher befragen (2.14)

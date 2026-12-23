@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.12 (2026-12-23)
+
+- **Lagebilder lernen aus deinen Korrekturen**: „Passt nicht“ und das neue **„Gehört zu …“** (⋯ an der Meldung, auch zum Verschieben)
+  sind Beispiele. Jedes Lagebild stellt daran seine eigene Schwelle ein (0,07 bis 0,15) und lässt weg, was einem abgelehnten
+  Beispiel ähnlicher ist als den passenden. Auf der Lagebild-Seite steht, was es gelernt hat.
+- **Stand ohne die falsche Meldung**: nach einer Korrektur schreibt Gemini Nano Stand, Fragen und das Neue von heute neu, die
+  Zeitleiste wird bereinigt. Bisher blieb Falsches im Text stehen.
+- **Rückfrage bei Grenzfällen**: „Gehört das zu …?“ mit Ja und Nein unter „Lage heute“, höchstens eine am Tag.
+- **Feierabend-Ausgabe** übernimmt die Korrekturen. Stichwörter, die nur in abgelehnten Meldungen vorkamen, lösen keine
+  Benachrichtigung mehr aus.
+- **Wissensspeicher sammelt ab jetzt**: was in deinen Ausgaben stand, bleibt auf dem Gerät, auch nach 14 Tagen, mit Daumen und
+  Kurzfassung; von Gelesenem auch der Text. Die vorhandenen 14 Tage kommen beim ersten Start hinein. Fragen kannst du ihn ab 2.14.
+- Unverändert: Format der MORGENBLATT-Zeile, kein neuer Java-Code. 13 neue Selbsttests (211).
+
 ## 2.11.3 (2026-12-23)
 
 - **Tagesform ohne lockere Ring-Nächte**: Nächte, die in HealthLog (ab 2.18) mit „Ring saß locker“ markiert sind, zählen nicht
