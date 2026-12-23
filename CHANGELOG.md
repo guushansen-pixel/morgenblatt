@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.11.3 (2026-12-23)
+
+- **Tagesform ohne lockere Ring-Nächte**: Nächte, die in HealthLog (ab 2.18) mit „Ring saß locker“ markiert sind, zählen nicht
+  mehr in deinen Schnitt. Ist die letzte Nacht markiert, steht das statt der Werte und des Trainingstipps da.
+- Die Markierung kommt an, sobald du zu Morgenblatt zurückkehrst; dafür fragt die App HealthLog öfter (vorher bis zu 3 Stunden Pause).
+- 4 neue Selbsttests (198).
+
 ## 2.11.2 (2026-12-22)
 
 Prüfrunde: Tempo und Fehler, keine neuen Funktionen.

@@ -1302,22 +1302,24 @@ let oura = load('morgenblatt.oura.v1', null), ouraAsked = 0;
 function askOura() {
   if (db.settings.form === false || !bridge || !bridge.ouraMorning) return;
   const t = Date.now(); if (t - ouraAsked < 2 * 60000) return;
-  if (oura && oura.days && oura.days[ymd(t)] && oura.days[ymd(t)].readiness != null && t - oura.at < 3 * H) return;
-  ouraAsked = t; bridge.ouraMorning();
+  ouraAsked = t; bridge.ouraMorning();   // HealthLog antwortet aus dem Speicher; immer fragen, damit „Ring saß locker“ gleich ankommt (2.11.3)
 }
 window.mbOura = function (json) {
   let j = null; try { j = JSON.parse(json); } catch (e) { }
+  if (j && j.days && oura && !oura.err && JSON.stringify(oura.days) === JSON.stringify(j.days)) { oura.at = Date.now(); return; }   // nichts Neues: nicht neu zeichnen
   if (j && j.days) { oura = { at: Date.now(), days: j.days }; store('morgenblatt.oura.v1', oura); }
   else if (j && j.error) oura = Object.assign({}, oura || {}, { err: j.error });
   if ($('s-today').classList.contains('active') && !viewEd) { const y = window.scrollY; renderToday(); window.scrollTo(0, y); }
 };
 const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
-/** Tagesform (rein): Zeile plus Kurzanalyse gegen den Schnitt der 14 Naechte davor. null ohne Daten. */
+/** Tagesform (rein): Zeile plus Kurzanalyse gegen den Schnitt der 14 Naechte davor. null ohne Daten.
+ *  Naechte mit `schlaf_unvollstaendig` (HealthLog 2.18: „Ring saß locker“, Tag D = Nacht vor D) zaehlen nirgends mit. */
 function formFacts(days, today) {
   if (!days) return null;
   const d = days[today];
+  if (d && d.schlaf_unvollstaendig === true) return { line: 'Ring saß locker: Die letzte Nacht zählt nicht.', note: '', loose: 1 };
   if (!d || d.readiness == null && d.schlaf_h == null) return { line: 'Letzte Nacht ist noch nicht bei Oura – Oura-App kurz öffnen, dann neu laden.', note: '', wait: 1 };
-  const prev = Object.keys(days).filter(k => k < today).sort().slice(-14).map(k => days[k]);
+  const prev = Object.keys(days).filter(k => k < today && days[k].schlaf_unvollstaendig !== true).sort().slice(-14).map(k => days[k]);
   const base = k => { const v = prev.map(x => x[k]).filter(x => typeof x === 'number'); return v.length >= 5 ? avg(v) : null; };
   const h = v => Math.floor(v) + ':' + String(Math.round((v % 1) * 60)).padStart(2, '0');
   const parts = [];
@@ -1949,7 +1951,7 @@ function watchDone(ed) {
   }, { threshold: 0.6 });
   el && doneObs.observe(el);
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) openedAt = Date.now(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { openedAt = Date.now(); ouraAsked = 0; if ($('s-today').classList.contains('active')) askOura(); } });   // 2.11.3: Markierung aus HealthLog gleich holen
 /** Zahlwert einer Wertung: 1 / -1, 'ok' (neutral) und nichts = 0. */
 const rv = v => (v === 1 || v === -1 ? v : 0);
 function react(it, dir, ed) {
@@ -3571,6 +3573,14 @@ window.mbTests = function () {
   t('Tagesform: knapp', formFacts(Object.assign({}, fdays, { '2026-12-10': { readiness: 64, schlaf_h: 6.5, hrv: 41, ruhepuls: 54 } }), '2026-12-10').note,
     'Eher knapp erholt: HRV 18 % unter deinem Schnitt, Ruhepuls 4 Schläge höher als üblich, 60 min weniger Schlaf als üblich. Heute eher locker trainieren und früher ins Bett.');
   t('Tagesform: Nacht fehlt', formFacts(fdays, '2026-12-10').wait, 1);
+  // 2.11.3: Naechte mit „Ring saß locker“
+  const fgood = { readiness: 80, schlaf_h: 7.5, hrv: 50, ruhepuls: 50 }, fbad = { readiness: 40, schlaf_h: 1, hrv: 150, ruhepuls: 90 };
+  const floose = Object.assign({}, fdays, { '2026-12-08': Object.assign({ schlaf_unvollstaendig: true }, fbad), '2026-12-10': fgood });
+  t('Ring locker: markierte Nacht nicht im Schnitt', formFacts(floose, '2026-12-10').note, 'Solide erholt: alles im üblichen Bereich.');
+  t('Ring locker: ohne Markierung verzerrt sie den Schnitt', /HRV/.test(formFacts(Object.assign({}, floose, { '2026-12-08': fbad }), '2026-12-10').note), true);
+  t('Ring locker: letzte Nacht ohne Werte und Tipp', JSON.stringify(formFacts(Object.assign({}, fdays, { '2026-12-10': Object.assign({ schlaf_unvollstaendig: true }, fbad) }), '2026-12-10')),
+    JSON.stringify({ line: 'Ring saß locker: Die letzte Nacht zählt nicht.', note: '', loose: 1 }));
+  t('Ring locker: zurückgenommen zählt wieder', formFacts(Object.assign({}, fdays, { '2026-12-10': Object.assign({ schlaf_unvollstaendig: false }, fgood) }), '2026-12-10').line, 'Readiness 80 · Schlaf 7:30 · HRV 50 · Ruhepuls 50');
   // 2.5: Gedaechtnis (reine Teile mit gebauten Vektoren)
   const uv = (...xs) => { const v = new Float32Array(8); xs.forEach(([i, w]) => { v[i] = w; }); let n = 0; v.forEach(x => { n += x * x; }); n = Math.sqrt(n); return v.map(x => x / n); };
   t('Vektor packen und entpacken', Math.abs(cosv(unpackVec(packVec(uv([0, 1], [3, 0.5]))), uv([0, 1], [3, 0.5])) - 1) < 0.001, true);
