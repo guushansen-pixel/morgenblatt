@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.14 (2026-12-23)
+
+- **Wissensspeicher befragen**: „Frag deine Zeitung“ sucht in 14 Tagen, 3 Monaten oder allem, was gesammelt ist; die Wahl bleibt.
+- **Gelesenes zuerst**: Treffer tragen „gelesen“ oder 👍 und stehen vor bloß Gezeigtem. Die beste Meldung ist immer dabei.
+- **Antwort mit Quellen**: Gemini Nano nennt hinter jeder Aussage die Nummer der Meldung, antippen öffnet sie. Nummern ohne Meldung
+  fallen weg. Von bis zu 3 gelesenen Artikeln bekommt Nano auch die passende Textstelle.
+- **Text** an einem Treffer zeigt den gespeicherten Artikel, auch wenn der Link tot ist.
+- **Themenseite**: ein Thema nach Monaten, erst das Gelesene, auf Wunsch alles Gezeigte, an Fundus übergebbar. Der Name einer Rubrik
+  zeigt die ganze Rubrik.
+- **Größe und Löschen** unter Themen → Einstellungen. Gelöschtes kommt beim nächsten Abgleich nicht zurück; das Gedächtnis der letzten
+  14 Tage bleibt.
+- In großen Beständen (ab 600 Meldungen) steigt die Treffer-Schwelle von 0,07 auf höchstens 0,09, damit weniger Zufälliges auftaucht.
+- MORGENBLATT-Zeile unverändert, kein neuer Java-Code. 9 neue Selbsttests (232).
+
 ## 2.13 (2026-12-23)
 
 - **Kurzausgabe**: oben wählst du 2, 5 oder 15 Minuten oder die ganze Zeitung, ohne neuen Abruf; die letzte Wahl bleibt. 2 Minuten:

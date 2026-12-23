@@ -38,7 +38,7 @@ Cloud-KI.
 - **Gedächtnis** (2.5): Bekanntes klappt ein, nur das Neue bleibt; Doppeltes wird eins; Blickwinkel der Quellen.
 - **Fundus-Verbindung** (2.5): „passt zu deiner Notiz“; seit 2.6 auch umgekehrt („Neu in Morgenblatt“ in Fundus).
 - **Wochen-Geschichten** (2.6): was dich über mehrere Tage begleitet hat, mit Zeitleiste und Stand der Dinge.
-- **Frag deine Zeitung** (2.7): Frage tippen, Antwort aus den Meldungen der letzten 14 Tage.
+- **Frag deine Zeitung** (2.7): Frage tippen, Antwort aus den Meldungen deiner Ausgaben mit nummerierten Quellen. Seit 2.14 über 14 Tage, 3 Monate oder alles, Gelesenes zuerst, dazu eine Themenseite nach Monaten.
 - **Vorlesen** (2.8): „🔊 Vorlesen“ liest Wetter, Briefing und die Meldungen mit der Android-Sprachausgabe vor, offline.
 - **Stummwörter** (2.8): Meldungen mit diesen Wörtern kommen nicht mehr (Themen → Einstellungen oder ⋯ an der Meldung).
 - **Wächter tagsüber** (2.8): um 10, 13, 16 und 19 Uhr sucht Android Neues zu verfolgten Geschichten und Wächter-Wörtern, höchstens 2 Benachrichtigungen am Tag.
@@ -49,7 +49,7 @@ Cloud-KI.
 - **Kurzausgabe** (2.13): 2, 5 oder 15 Minuten oder die ganze Zeitung, umschaltbar ohne neuen Abruf.
 - **Lernen durch Lesen** (2.13): die Lesezeit im Verhältnis zur Länge zählt, sofort Geschlossenes nicht; ein Daumen geht vor.
 - **Warum für dich** (2.13): ein Satz von Gemini Nano bei höchstens drei Meldungen, nur bei echter Verbindung zu deinen Themen, Lagebildern, Notizen oder Gelesenem.
-- **Wissensspeicher** (2.12, sammelt): was in deinen Ausgaben stand, bleibt ohne Frist auf dem Gerät, von Gelesenem auch der Text. Beim Deinstallieren ist er weg.
+- **Wissensspeicher** (2.12, befragen seit 2.14): was in deinen Ausgaben stand, bleibt ohne Frist auf dem Gerät, von Gelesenem auch der Text. Größe und Löschen unter Themen → Einstellungen. Beim Deinstallieren ist er weg.
 - **Bild des Tages** (2.10): Kachel oben in der Ausgabe, abwechselnd das Astronomie-Bild der NASA (APOD, englischer Text, Gemini Nano übersetzt) und das Bild des Tages von Wikimedia Commons (deutsche Beschreibung, Urheber und Lizenz). 👍/👎 am Bild lenkt „abwechselnd“ zur Quelle, die dir gefällt (an 2 von 3 Tagen). Tipp aufs Bild zeigt es groß mit ganzem Text. Einstellung: abwechselnd / NASA / Wikimedia / aus.
 - **Termin-Radar** (2.11): kommende Termine aus den Meldungen deiner Ausgaben und Lagebilder – eine Meldung zählt, wenn ein Termin-Wort (Wahl, Zinsentscheid, Start/Keynote, Urteil, Gipfel, Quartalszahlen, Frist, Streik, Finale) und ein Datum in den nächsten 60 Tagen drinstehen („18. Dezember“, „18.12.“, „December 18“, „am Donnerstag“, „morgen“). Gleicher Tag und gleiche Sache aus mehreren Quellen werden ein Termin. Karte in der Ausgabe (heute, morgen, nächste 7 Tage), ganze Liste im Archiv, ✕ entfernt. Am Vortag erinnert die Feierabend-Ausgabe.
 - **Feierabend-Ausgabe** (2.11): ab 18 Uhr (einstellbar 16–21) oben in der Ausgabe nur das, was sich seit der Morgenausgabe in deinen Lagebildern getan hat (Zuordnung wie morgens per Bedeutung, sonst Stichwörter; höchstens 3 Meldungen je Lagebild, Gemini Nano schreibt das Neue ins Lagebild), dazu die Termine von morgen. Android schaut zur eingestellten Stunde in die Schlagzeilen (`MbEvening.java`) und meldet sich nur, wenn es Neues zu einem Lagebild oder einen Termin morgen gibt. Gezeigtes kommt am nächsten Morgen nicht wieder.
