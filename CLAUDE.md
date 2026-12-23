@@ -30,7 +30,7 @@ APK bauen über den Wrapper (Brücke `MbAndroid`, Schalter `-Online`):
 
 ```powershell
 cd "D:\claude code projects\morgenblatt"
-.\build.ps1 -VersionName "2.12" -VersionCode 24 -Release   # signiert -> dist\morgenblatt-<v>.apk
+.\build.ps1 -VersionName "2.13" -VersionCode 25 -Release   # signiert -> dist\morgenblatt-<v>.apk
 ```
 
 Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
@@ -161,6 +161,11 @@ HealthLog-Übergabe, Sicherung und Datenumzug nur an der Release-App prüfen. De
   Nano-Läufe hintereinander über `lageQ`. Rein: `lageThr`, `lageWords`, `lageScore`, `lageAskPick`, `lageLearn`, `lageDrop`, `lageElDrop`, `lagePending`.
 - 2.12, Wissensspeicher: IndexedDB `morgenblatt` Version 2, Store `arch` ohne Frist, getrennt von `mem` (14 Tage). `archSeed` (einmalig in `memLoad`, vor
   dem Löschen), `archSync` (entprellt über `archSoon`), `archRec` (rein; Text `x` nur von Gelesenem). Browser: `mbDebug.arch()`.
+- 2.13, Kurzausgabe: `settings.quick` (0/2/5/15), `quickPick`/`oneLine`/`quickText` (rein), `quickOf(ed, items)`, `quickBar`, `quickArt`, `quickSpeech`. Nur eine
+  Ansicht, `ed.ids` bleibt. `ed.qk` = Gezeigtes, wenn nur die Kurzausgabe zu Ende gelesen wurde (`settleSkips`, `shownMap`, `unseenIds` in `deepen`, `sendHealth`).
+- 2.13, Lesezeit: `readStep` (rein) -> `readSignal`; Lesemodus `readStart`/`readStop` (in `closeModal`), Browser `outStart`/`outBack` (`morgenblatt.open.v1`).
+  `db.sig[id]` {k, t, at, tp Thema, ms, rk aus Lesezeit, b sofort zu, u vom Daumen verdrängt}. `readStats` (rein) für die Anzeige.
+- 2.13, Warum für dich: `fyLinks`/`fyPick`/`fyPrompt`/`parseFy` (rein), `makeFy` in `deepNano` -> `ed.fy` {id: Satz, '' = kein Bezug}; `deep.like` aus Schritt 5b.
 - Adresse (2.5): Seite unter `https://appassets.androidplatform.net/www/` (`AssetHost.java`),
   erster Start über `www/migrate.html` (`MbMigrate.java`) – localStorage hängt an der Adresse.
   Fundus: `MbAndroid.fundusIndex` -> `content://com.daniel.fundus.index/cards`, `openFundus`.
@@ -188,5 +193,5 @@ HealthLog-Übergabe, Sicherung und Datenumzug nur an der Release-App prüfen. De
 14. Bild des Tages, Text des Tages (2.10)
 15. Termin-Radar, Feierabend-Ausgabe, Sonntagsausgabe (2.11)
 16. Lagebilder lernen aus Korrekturen, Wissensspeicher sammelt (2.12)
-17. Geplant: Kurzausgabe, Lernen durch Lesen, Warum für dich (2.13)
+17. Kurzausgabe, Lernen durch Lesen, Warum für dich (2.13)
 18. Geplant: Wissensspeicher befragen (2.14)
