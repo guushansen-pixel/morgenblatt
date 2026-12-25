@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.16 (2026-12-25)
+
+- **Wie gut sind die Teams?** Unter jedem anstehenden Spiel steht die Bilanz: in der NFL etwa „11-3 gegen 12-2“, sonst Tabellenplatz
+  und Bilanz beider Teams, etwa „Platz 16 (3-9) gegen Platz 1 (11-1)“. Im DFB- und BBL-Pokal der Platz in der Liga.
+- **Worum geht es?** Neben dem Wettbewerb steht die Runde: Spieltag, Achtelfinale, Halbfinale, NFL-Woche, Playoffs oder Super Bowl.
+- **WM und EM** im Fußball und Basketball mit Runde, etwa „Fußball-WM, Halbfinale“. Qualifikation, Nations League und Testspiele nur mit Deutschland.
+- **Spitzenspiel und Kellerduell** werden nach Tabelle erkannt. Spitzenspiele, Halbfinals und Finals rücken in der Auswahl nach oben.
+- Tabellen von sportschau.de, nur für Wettbewerbe mit Spielen und höchstens alle 3 Stunden; die Ausgabe wartet nicht darauf.
+  Kein neuer Java-Code. 9 neue Selbsttests (255).
+
 ## 2.15 (2026-12-25)
 
 - **Neuer Tab „Sport“** mit allen Spielen des Tages: Würzburg Baskets, BBL, EuroLeague, EuroCup, Bundesliga, DFB-Pokal, Europapokal,
