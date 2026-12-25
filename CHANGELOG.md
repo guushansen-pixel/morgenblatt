@@ -2,13 +2,14 @@
 
 ## 2.15 (2026-12-25)
 
-- **Sport heute**, ganz am Ende der Ausgabe (auch in Kurz- und Feierabend-Ausgabe): Würzburg Baskets, BBL-Topspiele, EuroLeague, EuroCup,
-  Bundesliga, DFB-Pokal, Europapokal mit deutschen Klubs, internationale Spitzenspiele und NFL, mit Uhrzeit und Sender oder Stream.
-  Spiele bis 6 Uhr früh zählen noch zum Tag.
-- **Ergebnisse seit gestern** darunter, an spielfreien Tagen das nächste Spiel der Baskets. Alles Übrige steckt unter „Weitere Spiele“.
-- **👍/👎 je Spiel** lernt Wettbewerb und Teams, wirkt ab dem nächsten Abruf und verblasst mit 3 % pro Tag. Würzburg ist immer dabei.
+- **Neuer Tab „Sport“** mit allen Spielen des Tages: Würzburg Baskets, BBL, EuroLeague, EuroCup, Bundesliga, DFB-Pokal, Europapokal,
+  internationale Spitzenspiele und NFL, mit Uhrzeit und Sender oder Stream. Spiele bis 6 Uhr früh zählen noch zum Tag. Darunter die
+  Ergebnisse seit gestern. Beim Öffnen lädt er nach, wenn der Stand älter als 15 Minuten ist.
+- **Sport heute** am Ende der Ausgabe (auch Kurz- und Feierabend-Ausgabe): nur die drei wichtigsten Spiele, das Ergebnis der Baskets
+  und an spielfreien Tagen ihr nächstes Spiel.
+- **👍/👎 je Spiel** im Tab lernt Wettbewerb und Teams, wirkt ab dem nächsten Abruf und verblasst mit 3 % pro Tag. Würzburg ist immer dabei.
 - **Sender** nach Rechtelage 2026/27; frei empfangbare Spiele aus dem Stream-Kalender. Ist der älter als 3 Tage, steht das dabei.
-- Abschaltbar unter Themen → Einstellungen. MORGENBLATT-Zeile unverändert, kein neuer Java-Code. 13 neue Selbsttests (245).
+- Abschaltbar unter Themen → Einstellungen. MORGENBLATT-Zeile unverändert, kein neuer Java-Code. 14 neue Selbsttests (246).
 
 ## 2.14 (2026-12-23)
 

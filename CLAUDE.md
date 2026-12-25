@@ -171,7 +171,8 @@ HealthLog-Übergabe, Sicherung und Datenumzug nur an der Release-App prüfen. De
   `askAnswer` (Quellen-Nummern), `themeMonths`/`themeText`, `archStats`/`archLabel`, `archClear` (Gelöschtes in `morgenblatt.arch.v1` `no`). Browser: `mbDebug.askT`.
 - 2.15, Sport heute: `SPORT` (Wettbewerbe: Grundwert, Höchstzahl, Sender nach Rechtelage, **jede Saison prüfen**), `SPORT_SLUG`. Quellen: Tagesseiten
   `hsDay(basketball|fussball, Tag)` von sportschau.de (HTML, `parseHs`), `BBL_URL` (nächstes Würzburg-Spiel), ESPN `NFL_URL` (`parseNfl`), freie Sender aus `SK_URL`
-  (`sportFree`). Rein: `sportTv`, `sportScore`, `sportLearn`, `sportPick`, `sportLearned`. `fetchSport` in `refresh` und `evening`, `sportHtml` vor dem Abschluss.
+  (`sportFree`). Rein: `sportTv`, `sportScore`, `sportLearn`, `sportPick`, `sportLearned`. `fetchSport` in `refresh` und `evening`, `sportHtml` (nur `SPORT_PAPER` 3 Spiele, ohne Daumen) vor dem Abschluss,
+  `renderSport` füllt den Tab „Sport“ (alles, Daumen), `sportLoad` lädt dort nach (beim Öffnen ab 15 Min Alter), `sportTab` blendet ihn mit der Einstellung aus.
   Speicher `morgenblatt.sport.v1` {g, sk, w gelernt, pw = Stand beim Abruf (Auswahl), v Daumen}. Browser: `mbDebug.sport()`.
 - Adresse (2.5): Seite unter `https://appassets.androidplatform.net/www/` (`AssetHost.java`),
   erster Start über `www/migrate.html` (`MbMigrate.java`) – localStorage hängt an der Adresse.
@@ -202,4 +203,4 @@ HealthLog-Übergabe, Sicherung und Datenumzug nur an der Release-App prüfen. De
 16. Lagebilder lernen aus Korrekturen, Wissensspeicher sammelt (2.12)
 17. Kurzausgabe, Lernen durch Lesen, Warum für dich (2.13)
 18. Wissensspeicher befragen, Themenseite (2.14)
-19. Sport heute mit Uhrzeit, Sender und Daumen (2.15)
+19. Sport-Tab mit Uhrzeit, Sender und Daumen, das Wichtigste in der Ausgabe (2.15)

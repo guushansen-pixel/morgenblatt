@@ -238,6 +238,11 @@ nav#tabs button.on { color: var(--acc); font-weight: 700; background: var(--chip
   <div id="paper"></div>
 </section>
 
+<section id="s-sport" class="screen">
+  <h2 class="sec">Sport</h2>
+  <div id="sport-all"></div>
+</section>
+
 <section id="s-topics" class="screen">
   <div id="janitor-wrap"></div>
   <h2 class="sec">Deine Themen</h2>
@@ -284,6 +289,7 @@ nav#tabs button.on { color: var(--acc); font-weight: 700; background: var(--chip
 
 <nav id="tabs">
   <button data-tab="today" class="on">Heute</button>
+  <button data-tab="sport">Sport</button>
   <button data-tab="topics">Themen</button>
   <button data-tab="archive">Archiv</button>
   <button data-tab="claude">Claude</button>
@@ -1285,7 +1291,7 @@ function bindPotd() {
 }
 
 // ---------------------------------------------------------------------
-// 2.15: Sport heute, ganz am Ende der Ausgabe: Spiele mit Uhrzeit und Sender, Ergebnisse seit gestern, 👍/👎 lernt
+// 2.15: Sport, eigener Tab und das Wichtigste am Ende der Ausgabe: Spiele mit Uhrzeit und Sender, Ergebnisse seit gestern, 👍/👎 lernt
 // ---------------------------------------------------------------------
 // Tagesseiten von sportschau.de (Basketball, Fussball; ein Abruf je Tag deckt alle Wettbewerbe ab) und das NFL-Scoreboard
 // von ESPN, am 2026-12-25 geprueft. b = Grundwert, max = Spiele je Wettbewerb, tv = Sender nach Rechtelage 2026/27.
@@ -1416,7 +1422,7 @@ function sportUrls() {
 let sportBusy = null;
 function fetchSport(usePre) {
   if (db.settings.sport === false) return Promise.resolve(null);
-  if (!sportBusy) sportBusy = fetchSportNow(usePre).finally(() => { sportBusy = null; });
+  if (!sportBusy) sportBusy = fetchSportNow(usePre).finally(() => { sportBusy = null; if ($('s-sport').classList.contains('active')) renderSport(); });
   return sportBusy;
 }
 async function fetchSportNow(usePre) {
@@ -1439,35 +1445,63 @@ async function fetchSportNow(usePre) {
   sport.at = now; sport.day = day; store('morgenblatt.sport.v1', sport);
   return sport;
 }
-function sportRow(g, now) {
+/** Eine Zeile; plain = ohne Daumen (in der Zeitung, die Daumen stehen im Tab). */
+function sportRow(g, now, plain) {
   const S = SPORT[g.c], v = (sport.v || {})[g.id], tv = sportTv(g, (sport.sk || {}).f), t = hm(g.ko).slice(3), night = ymd(g.ko) !== ymd(now) && g.ko > now;
   const won = g.r && g.s === 'post' ? (g.r[0] > g.r[1] ? 1 : g.r[1] > g.r[0] ? 2 : 0) : 0, nm = (n, k) => won === k ? '<b>' + esc(n) + '</b>' : esc(n);
   const teams = nm(g.h, 1) + ' – ' + nm(g.a, 2);
   return '<div class="sg"><span class="st">' + (g.s === 'post' ? '<b>' + g.r[0] + ':' + g.r[1] + '</b>' + (g.x ? '<small>' + esc(g.x) + '</small>' : '') : g.tbc ? '<small>Uhrzeit offen</small>' : '<b>' + t + '</b>' + (g.s === 'live' || g.ko <= now ? '<small>läuft</small>' : night ? '<small>nachts</small>' : '')) + '</span>' +
     '<span class="grow"><span class="sn">' + (g.l ? '<a href="' + esc(g.l) + '" target="_blank" rel="noopener">' + teams + '</a>' : teams) + '</span>' +
     '<small>' + S.ic + ' ' + esc(S.n) + (g.s !== 'post' && (tv.t || tv.free) ? ' · 📺 ' + (tv.free ? '<i>' + esc(tv.free) + ' (frei)</i>' + (tv.t ? ', ' : '') : '') + esc(tv.t) : '') + '</small></span>' +
-    '<button data-sv="1" data-sg="' + esc(g.id) + '" class="' + (v === 1 ? 'on-up' : '') + '" title="mehr solche Spiele">👍</button><button data-sv="-1" data-sg="' + esc(g.id) + '" class="' + (v === -1 ? 'on-down' : '') + '" title="weniger solche Spiele">👎</button></div>';
+    (plain ? '' : '<button data-sv="1" data-sg="' + esc(g.id) + '" class="' + (v === 1 ? 'on-up' : '') + '" title="mehr solche Spiele">👍</button><button data-sv="-1" data-sg="' + esc(g.id) + '" class="' + (v === -1 ? 'on-down' : '') + '" title="weniger solche Spiele">👎</button>') + '</div>';
 }
-/** Der Sportblock: heute, naechstes Wuerzburg-Spiel, Ergebnisse. short = Kurzausgabe (2 und 5 Minuten). */
-function sportHtml(short) {
-  const now = Date.now(); if (db.settings.sport === false || !sport.g || !sport.at || now - sport.at > 20 * H) return '';
-  const p = sportPick(sport.g, sport.pw, sport.v, now, short ? 3 : 12), row = g => sportRow(g, now), more = short ? [] : p.more, rm = short ? [] : p.resMore, sk = sport.sk || {};
-  const wn = p.wn ? '<div class="sg wn"><span class="grow small">Nächstes Spiel der Baskets: <b>' + hm(p.wn.ko) + '</b> ' + (SPORT_WUE.test(p.wn.h) ? 'zu Hause gegen ' + esc(p.wn.a) : 'bei ' + esc(p.wn.h)) + (sportTv(p.wn).t ? ' · 📺 ' + esc(sportTv(p.wn).t) : '') + '</span></div>' : '';
-  return '<div class="glance sport" id="sport"><h4>Sport heute <small>Stand ' + hm(sport.at).slice(3) + '</small></h4>' +
-    (p.next.map(row).join('') || '<div class="sg muted small">' + (more.length ? 'Heute kein Spiel aus deiner Auswahl.' : 'Heute kein Spiel in deinen Wettbewerben.') + '</div>') + wn +
-    (more.length ? '<details><summary>Weitere Spiele heute (' + more.length + ')</summary>' + more.slice(0, 30).map(row).join('') + '</details>' : '') +
-    (p.res.length ? '<h5>Ergebnisse seit gestern</h5>' + p.res.map(row).join('') : '') +
-    (rm.length ? '<details><summary>Weitere Ergebnisse (' + rm.length + ')</summary>' + rm.slice(0, 30).map(row).join('') + '</details>' : '') +
-    '<div class="muted small" style="padding:6px 0">Sender nach Rechtelage 2026/27' + (sk.at ? ', freie Spiele aus dem Stream-Kalender' + (now - sk.at > 3 * D ? ' (Stand ' + new Date(sk.at).getDate() + '.' + (new Date(sk.at).getMonth() + 1) + '., kann veraltet sein)' : '') : '') + '.</div></div>';
+const sportWn = wn => wn ? '<div class="sg wn"><span class="grow small">Nächstes Spiel der Baskets: <b>' + hm(wn.ko) + '</b> ' + (SPORT_WUE.test(wn.h) ? 'zu Hause gegen ' + esc(wn.a) : 'bei ' + esc(wn.h)) + (sportTv(wn).t ? ' · 📺 ' + esc(sportTv(wn).t) : '') + '</span></div>' : '';
+const sportFresh = now => db.settings.sport !== false && sport.g && sport.at && now - sport.at <= 20 * H;
+/** In der Zeitung nur das Wichtigste: die besten SPORT_PAPER Spiele und das Ergebnis der Baskets, der Rest steht im Tab. */
+const SPORT_PAPER = 3;
+function sportHtml() {
+  const now = Date.now(); if (!sportFresh(now)) return '';
+  const p = sportPick(sport.g, sport.pw, {}, now, SPORT_PAPER), row = g => sportRow(g, now, true);
+  const res = p.res.filter(g => SPORT[g.c].ic === '🏀' && (SPORT_WUE.test(g.h) || SPORT_WUE.test(g.a)));
+  return '<div class="glance sport" id="sport"><h4>Sport heute</h4>' +
+    (p.next.map(row).join('') || '<div class="sg muted small">Heute kein Spiel aus deiner Auswahl.</div>') + res.map(row).join('') + sportWn(p.wn) +
+    '<button class="block ghost small" data-gosport style="margin:8px 0 4px">Alle Spiele und Ergebnisse' + (p.more.length ? ' (' + p.more.length + ' weitere heute)' : '') + '</button></div>';
 }
+/** Tab „Sport“: alle Spiele von heute, Ergebnisse seit gestern, Daumen. */
+function renderSport() {
+  const now = Date.now(), sk = sport.sk || {}, row = g => sportRow(g, now);
+  let h;
+  if (!sportFresh(now)) h = '<div class="empty">' + (sportBusy ? 'Hole die Spiele …' : 'Noch keine Spiele geladen.') + '</div>';
+  else {
+    const p = sportPick(sport.g, sport.pw, sport.v, now, 12);
+    h = '<div class="glance sport"><h4>Heute für dich <small>Stand ' + hm(sport.at).slice(3) + '</small></h4>' +
+      (p.next.map(row).join('') || '<div class="sg muted small">' + (p.more.length ? 'Heute kein Spiel aus deiner Auswahl.' : 'Heute kein Spiel in deinen Wettbewerben.') + '</div>') + sportWn(p.wn) + '</div>' +
+      (p.more.length ? '<div class="glance sport"><h4>Weitere Spiele heute <small>' + p.more.length + '</small></h4>' + p.more.map(row).join('') + '</div>' : '') +
+      (p.res.length || p.resMore.length ? '<div class="glance sport"><h4>Ergebnisse seit gestern</h4>' + p.res.map(row).join('') +
+        (p.resMore.length ? '<details><summary>Weitere Ergebnisse (' + p.resMore.length + ')</summary>' + p.resMore.map(row).join('') + '</details>' : '') + '</div>' : '') +
+      '<div class="muted small" style="padding:6px 0">👍 und 👎 lernen Wettbewerb und Teams. Sender nach Rechtelage 2026/27' + (sk.at ? ', freie Spiele aus dem Stream-Kalender' + (now - sk.at > 3 * D ? ' (Stand ' + new Date(sk.at).getDate() + '.' + (new Date(sk.at).getMonth() + 1) + '., kann veraltet sein)' : '') : '') + '.</div>';
+  }
+  $('sport-all').innerHTML = h + '<button class="block ghost" id="sport-go"' + (sportBusy ? ' disabled' : '') + '>' + (sportBusy ? 'Aktualisiere …' : 'Aktualisieren') + '</button>';
+  $('sport-go').onclick = () => sportLoad(true);
+  bindSport();
+}
+/** Im Tab nachladen: auf Knopfdruck, beim Oeffnen nur wenn der Stand aelter als 15 Minuten ist. */
+function sportLoad(force) {
+  if (!force && sport.at && Date.now() - sport.at < 15 * 60000) return;
+  const p = fetchSport(false).then(s => { if (!s) toast('Sportseiten gerade nicht erreichbar'); }).catch(() => toast('Sportseiten gerade nicht erreichbar'));
+  renderSport(); return p;
+}
+/** Tab nur zeigen, wenn der Sportteil an ist. */
+function sportTab() { document.querySelector('nav#tabs [data-tab="sport"]').style.display = db.settings.sport === false ? 'none' : ''; }
 function bindSport() {
-  document.querySelectorAll('#paper [data-sv]').forEach(b => b.onclick = () => {
+  document.querySelectorAll('[data-gosport]').forEach(b => b.onclick = () => tab('sport'));
+  document.querySelectorAll('#sport-all [data-sv]').forEach(b => b.onclick = () => {
     const g = (sport.g || []).find(x => x.id === b.dataset.sg), dir = +b.dataset.sv; if (!g) return;
     const w = sportW(), v = sport.v = sport.v || {}, old = v[g.id] || 0;
     if (old) sportLearn(w, g, -old);
     if (old === dir) delete v[g.id]; else { v[g.id] = dir; sportLearn(w, g, dir); }
     store('morgenblatt.sport.v1', sport);
-    document.querySelectorAll('#paper [data-sg="' + g.id + '"]').forEach(x => { x.className = v[g.id] === +x.dataset.sv ? (v[g.id] > 0 ? 'on-up' : 'on-down') : ''; });
+    document.querySelectorAll('#sport-all [data-sg="' + g.id + '"]').forEach(x => { x.className = v[g.id] === +x.dataset.sv ? (v[g.id] > 0 ? 'on-up' : 'on-down') : ''; });
     if (old !== dir) toast(dir > 0 ? 'Gemerkt: mehr davon, ab dem nächsten Abruf' : 'Gemerkt: weniger davon, ab dem nächsten Abruf');
   });
 }
@@ -2356,7 +2390,7 @@ function renderToday() {
   if (viewEd || ed.by === 'claude') h += '<div class="end"><b>Das war\'s.</b><div class="muted small" style="margin-top:4px">' + items.length + ' Meldungen</div></div>';
   else if (q) {
     if (q.read.length) h += '<div class="glance"><h4>📖 Zeit zum Lesen</h4>' + q.read.map(x => { const it = db.items.find(i => i.id === x.id); return it ? '<a href="#" data-qread="' + it.id + '"><span>' + x.min + ' Min</span><b class="grow" style="font-weight:600">' + esc(it.t) + '</b></a>' : ''; }).join('') + '</div>';
-    h += sportHtml(qm !== 15) + quickDone(ed, q);
+    h += sportHtml() + quickDone(ed, q);
   } else h += todHtml(ed) + sportHtml() + doneHtml(ed, items);   // 2.10: Text des Tages vor dem Abschluss
   if (!viewEd && ed.by !== 'claude') h += '<div class="row">' + (left && !qm ? '<button class="grow ghost" id="btn-more">Nachschlag (' + Math.min(5, left) + ')</button>' : '') + '<button class="grow ghost" id="btn-refresh">Aktualisieren</button></div>' +
     (qm ? '' : '<button class="block ghost small" id="btn-rebuild" style="margin-top:8px">Andere Auswahl (ohne schon Gezeigtes)</button>');
@@ -3770,7 +3804,7 @@ function renderTopics() {
     '<div class="row" style="margin-top:12px"><span class="grow">Vorlesen<div class="muted small">' + esc(speakLabel()) + '</div></span></div>' +
     '<div class="row" style="margin-top:12px"><span class="grow">Bild des Tages<div class="muted small">oben in der Ausgabe; 👍/👎 am Bild lenkt „abwechselnd“ zur Quelle, die dir gefällt</div></span><select id="st-potd" style="width:130px">' + [['mix', 'abwechselnd'], ['nasa', 'NASA (Weltraum)'], ['wiki', 'Wikimedia'], ['off', 'aus']].map(([v, l]) => '<option value="' + v + '"' + (v === (s.potd || 'mix') ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></div>' +
     '<div class="row" style="margin-top:12px"><span class="grow">Text des Tages<div class="muted small">ein langer Text aus deinen Blogs (Thema „Lesestoff“) und Langtext-Quellen, der zu deinen Daumen passt, mit Lesezeit</div></span><input type="checkbox" id="st-tod" style="width:auto"' + (s.tod !== false ? ' checked' : '') + '></div>' +
-    '<div class="row" style="margin-top:12px"><span class="grow">Sport heute<div class="muted small">am Ende der Ausgabe: Baskets, BBL, EuroLeague, Bundesliga, Europapokal und NFL mit Uhrzeit und Sender, dazu Ergebnisse. 👍/👎 lernt mit.' + (sportLearned(sport.w) ? ' Gelernt: ' + esc(sportLearned(sport.w)) + '.' : '') + '</div></span><input type="checkbox" id="st-sport" style="width:auto"' + (s.sport !== false ? ' checked' : '') + '></div>' +
+    '<div class="row" style="margin-top:12px"><span class="grow">Sport<div class="muted small">Eigener Tab und das Wichtigste am Ende der Ausgabe: Baskets, BBL, EuroLeague, Bundesliga, Europapokal und NFL mit Uhrzeit und Sender, dazu Ergebnisse. 👍/👎 lernt mit.' + (sportLearned(sport.w) ? ' Gelernt: ' + esc(sportLearned(sport.w)) + '.' : '') + '</div></span><input type="checkbox" id="st-sport" style="width:auto"' + (s.sport !== false ? ' checked' : '') + '></div>' +
     '<div class="row" style="margin-top:12px"><span class="grow">Feierabend-Ausgabe<div class="muted small">kurz nach dieser Uhrzeit: was sich seit morgens in deinen Lagebildern getan hat und was morgen ansteht, mit Benachrichtigung, wenn es etwas gibt</div></span><input type="checkbox" id="st-eve" style="width:auto"' + (s.evening !== false ? ' checked' : '') + '></div>' +
     '<div class="row" style="margin-top:6px;padding-left:12px"><span class="grow small">Uhrzeit</span><select id="st-ehour" style="width:90px">' + [16, 17, 18, 19, 20, 21].map(v => '<option value="' + v + '"' + (v === (s.eHour || 18) ? ' selected' : '') + '>' + v + ':00</option>').join('') + '</select></div>' +
     '<div class="row" style="margin-top:12px"><span class="grow">Termin-Radar<div class="muted small">sammelt kommende Termine aus deinen Meldungen (Wahlen, Zinsentscheide, Starts, Urteile, Gipfel, Streiks), erinnert am Vortag</div></span><input type="checkbox" id="st-radar" style="width:auto"' + (s.radar !== false ? ' checked' : '') + '></div>' +
@@ -3797,7 +3831,7 @@ function renderTopics() {
   $('st-mag').onchange = e => { s.weekendMag = e.target.checked; saveAll(); };
   $('st-potd').onchange = e => { s.potd = e.target.value; saveAll(); syncMorning(); if (s.potd !== 'off') { potd.day = ''; fetchPotd(false).then(() => renderToday()).catch(() => {}); } };   // 2.10
   $('st-fy').onchange = e => { s.fy = e.target.checked; saveAll(); };   // 2.13
-  $('st-sport').onchange = e => { s.sport = e.target.checked; saveAll(); syncMorning(); if (s.sport) fetchSport(false).then(() => renderToday()).catch(() => {}); };   // 2.15
+  $('st-sport').onchange = e => { s.sport = e.target.checked; saveAll(); sportTab(); syncMorning(); if (s.sport) fetchSport(false).then(() => renderToday()).catch(() => {}); };   // 2.15
   $('st-tod').onchange = e => { s.tod = e.target.checked; saveAll(); };
   $('st-eve').onchange = e => { s.evening = e.target.checked; saveAll(); syncEvening(); if (s.evening && bridge && bridge.askNotify) bridge.askNotify(); };   // 2.11
   $('st-ehour').onchange = e => { s.eHour = +e.target.value; saveAll(); syncEvening(); };
@@ -4189,7 +4223,7 @@ function tab(name, fromPop) {
   }
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === 's-' + name));
   document.querySelectorAll('nav#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
-  if (name === 'today') renderToday(); if (name === 'topics') renderTopics(); if (name === 'archive') renderArchive();
+  if (name === 'today') renderToday(); if (name === 'topics') renderTopics(); if (name === 'archive') renderArchive(); if (name === 'sport') { renderSport(); sportLoad(false); }
   window.scrollTo(0, 0);
 }
 document.querySelectorAll('nav#tabs button').forEach(b => b.onclick = () => { if (b.dataset.tab === 'today') viewEd = null; tab(b.dataset.tab); });
@@ -4533,6 +4567,7 @@ window.mbTests = function () {
   t('Sport: naechstes Wuerzburg-Spiel an freien Tagen', (sportPick([spG('bbl', spT(12, 20), 'Würzburg', 'Jena'), spG('bbl', spT(17, 20), 'Bonn', 'Würzburg')], {}, {}, spT(9, 7), 12).wn || {}).a, 'Jena');
   t('Sport: Daumen lernt Wettbewerb und Teams, zurueck auf null', (() => { const w = { c: {}, t: {} }, g = spL[9], s0 = sportScore(g, w); for (let i = 0; i < 2; i++) sportLearn(w, g, -1); const s1 = sportScore(g, w), n = sportPick(spL, w, {}, spT(9, 7), 12).next.some(x => x.c === 'nfl'), l = sportLearned(w);
     for (let i = 0; i < 2; i++) sportLearn(w, g, 1); return [s0 > s1, n, l, JSON.stringify(w)].join('|'); })(), 'true|false|weniger NFL|{"c":{},"t":{}}');
+  t('Sport: Zeile in der Zeitung ohne Daumen, im Tab mit', [true, false].map(x => /data-sv/.test(sportRow(spL[0], spT(9, 7), x))).join(), 'false,true');
   t('Sport: Bewertetes bleibt trotz 👎 stehen', sportPick(spL, { c: { nfl: -4 }, t: {} }, { [spL[9].id]: -1 }, spT(9, 7), 12).next.some(g => g.c === 'nfl'), true);
   // 2.14: Wissensspeicher befragen
   t('Frag: Gelesenes zuerst, die beste Meldung bleibt dabei', askOrder([{ m: { id: '~1' }, k: 0.2 }, { m: { id: '~2', sg: 'r' }, k: 0.15 }, { m: { id: '~3', r: 1 }, k: 0.12 }, { m: { id: '~4', sg: 's' }, k: 0.18 }], 3).map(x => x.m.id).join(), '~2,~3,~1');
@@ -4665,7 +4700,7 @@ radarScan(); syncEvening();   // 2.11: Termin-Radar aufraeumen, Feierabend-Wecke
 syncWatch();   // 2.8: verfolgte Geschichten sind evtl. abgelaufen (makeEdition), Waechter-Stand an Android
 if (!db.settings.askedNotify && bridge && bridge.setMorning) { db.settings.askedNotify = true; saveAll(); }
 if (/[?&]debug=1/.test(location.search)) window.mbTests();
-renderToday();
+sportTab(); renderToday();
 // Morgens automatisch: noch keine Ausgabe von heute -> holen (ab 4 Uhr)
 if (!todayEd() && new Date().getHours() >= 4 && (bridge || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) && !/[?&]nofetch=1/.test(location.search)) refresh(true);
 else if (todayEd() && (bridge || /^(localhost|127.0.0.1)$/.test(location.hostname))) { prefetchTexts(todayEd()); if (!/[?&]nofetch=1/.test(location.search) && potd.day !== ymd(Date.now())) fetchPotd(false).then(p => { if (p) rerenderToday(); }); if (!/[?&]nofetch=1/.test(location.search) && sport.day !== ymd(Date.now())) fetchSport(false).then(p => { if (p) rerenderToday(); }).catch(() => {}); }   // Lesetexte nachholen (2.1), Bild des Tages (2.10)
