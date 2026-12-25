@@ -30,7 +30,7 @@ APK bauen über den Wrapper (Brücke `MbAndroid`, Schalter `-Online`):
 
 ```powershell
 cd "D:\claude code projects\morgenblatt"
-.\build.ps1 -VersionName "2.14" -VersionCode 26 -Release   # signiert -> dist\morgenblatt-<v>.apk
+.\build.ps1 -VersionName "2.16" -VersionCode 28 -Release   # signiert -> dist\morgenblatt-<v>.apk
 ```
 
 Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
@@ -169,6 +169,14 @@ HealthLog-Übergabe, Sicherung und Datenumzug nur an der Release-App prüfen. De
 - 2.14, Wissensspeicher befragen: `askPool(Tage)` = `archAll()` (Store `arch` ohne Texte, 5 Min im Arbeitsspeicher, nach jedem Schreiben `archDrop()`) + `mem`.
   `askScore` (rein; Schwelle ab 600 Meldungen `sd * sqrt(2 ln n)`, 0,07 bis 0,09, am Gerät noch ungeeicht) -> `askRank`/`themePick`, `askOrder`, `askRead`, `askSnip`,
   `askAnswer` (Quellen-Nummern), `themeMonths`/`themeText`, `archStats`/`archLabel`, `archClear` (Gelöschtes in `morgenblatt.arch.v1` `no`). Browser: `mbDebug.askT`.
+- 2.15, Sport heute: `SPORT` (Wettbewerbe: Grundwert, Höchstzahl, Sender nach Rechtelage, **jede Saison prüfen**), `SPORT_SLUG`. Quellen: Tagesseiten
+  `hsDay(basketball|fussball, Tag)` von sportschau.de (HTML, `parseHs`), `BBL_URL` (nächstes Würzburg-Spiel), ESPN `NFL_URL` (`parseNfl`), freie Sender aus `SK_URL`
+  (`sportFree`). Rein: `sportTv`, `sportScore`, `sportLearn`, `sportPick`, `sportLearned`. `fetchSport` in `refresh` und `evening`, `sportHtml` (nur `SPORT_PAPER` 3 Spiele, ohne Daumen) vor dem Abschluss,
+  `renderSport` füllt den Tab „Sport“ (alles, Daumen), `sportLoad` lädt dort nach (beim Öffnen ab 15 Min Alter), `sportTab` blendet ihn mit der Einstellung aus.
+  Speicher `morgenblatt.sport.v1` {g, sk, w gelernt, pw = Stand beim Abruf (Auswahl), v Daumen}. Browser: `mbDebug.sport()`.
+- 2.16, Einordnung: `g.rd` Runde (Kopfzeilen in `parseHs`, `nflRound`), `g.rec` NFL-Bilanz, `sport.tb` {Wettbewerb: {at, t}} aus `parseTab` (`HS_URL` + `SPORT_TAB` + `/tabelle`,
+  Pokale über `SPORT_CUP` aus der Liga, K.-o.-Runden ohne Tabelle: `SPORT_KO`). `sportInfo` (rein) -> {rec, mark}, `sportMark` setzt `g.sp` für `sportScore`; `fetchTabs` läuft nach `fetchSportNow` nebenher.
+  Nationalmannschaften: `SPORT_NAT` (WM/EM ganz, mit `de` nur Deutschland, nur Männer), ohne Tabelle; Sender der WM 2030 offen.
 - Adresse (2.5): Seite unter `https://appassets.androidplatform.net/www/` (`AssetHost.java`),
   erster Start über `www/migrate.html` (`MbMigrate.java`) – localStorage hängt an der Adresse.
   Fundus: `MbAndroid.fundusIndex` -> `content://com.daniel.fundus.index/cards`, `openFundus`.
@@ -198,3 +206,4 @@ HealthLog-Übergabe, Sicherung und Datenumzug nur an der Release-App prüfen. De
 16. Lagebilder lernen aus Korrekturen, Wissensspeicher sammelt (2.12)
 17. Kurzausgabe, Lernen durch Lesen, Warum für dich (2.13)
 18. Wissensspeicher befragen, Themenseite (2.14)
+19. Sport-Tab mit Uhrzeit, Sender und Daumen, das Wichtigste in der Ausgabe (2.15), Bilanz und Runde je Spiel (2.16)

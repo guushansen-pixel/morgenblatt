@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.16 (2026-12-25)
+
+- **Wie gut sind die Teams?** Unter jedem anstehenden Spiel steht die Bilanz: in der NFL etwa „11-3 gegen 12-2“, sonst Tabellenplatz
+  und Bilanz beider Teams, etwa „Platz 16 (3-9) gegen Platz 1 (11-1)“. Im DFB- und BBL-Pokal der Platz in der Liga.
+- **Worum geht es?** Neben dem Wettbewerb steht die Runde: Spieltag, Achtelfinale, Halbfinale, NFL-Woche, Playoffs oder Super Bowl.
+- **WM und EM** im Fußball und Basketball mit Runde, etwa „Fußball-WM, Halbfinale“. Qualifikation, Nations League und Testspiele nur mit Deutschland.
+- **Spitzenspiel und Kellerduell** werden nach Tabelle erkannt. Spitzenspiele, Halbfinals und Finals rücken in der Auswahl nach oben.
+- Tabellen von sportschau.de, nur für Wettbewerbe mit Spielen und höchstens alle 3 Stunden; die Ausgabe wartet nicht darauf.
+  Kein neuer Java-Code. 9 neue Selbsttests (255).
+
+## 2.15 (2026-12-25)
+
+- **Neuer Tab „Sport“** mit allen Spielen des Tages: Würzburg Baskets, BBL, EuroLeague, EuroCup, Bundesliga, DFB-Pokal, Europapokal,
+  internationale Spitzenspiele und NFL, mit Uhrzeit und Sender oder Stream. Spiele bis 6 Uhr früh zählen noch zum Tag. Darunter die
+  Ergebnisse seit gestern. Beim Öffnen lädt er nach, wenn der Stand älter als 15 Minuten ist.
+- **Sport heute** am Ende der Ausgabe (auch Kurz- und Feierabend-Ausgabe): nur die drei wichtigsten Spiele, das Ergebnis der Baskets
+  und an spielfreien Tagen ihr nächstes Spiel.
+- **👍/👎 je Spiel** im Tab lernt Wettbewerb und Teams, wirkt ab dem nächsten Abruf und verblasst mit 3 % pro Tag. Würzburg ist immer dabei.
+- **Sender** nach Rechtelage 2026/27; frei empfangbare Spiele aus dem Stream-Kalender. Ist der älter als 3 Tage, steht das dabei.
+- Abschaltbar unter Themen → Einstellungen. MORGENBLATT-Zeile unverändert, kein neuer Java-Code. 14 neue Selbsttests (246).
+
 ## 2.14 (2026-12-23)
 
 - **Wissensspeicher befragen**: „Frag deine Zeitung“ sucht in 14 Tagen, 3 Monaten oder allem, was gesammelt ist; die Wahl bleibt.
