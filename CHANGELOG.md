@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.15 (2026-12-25)
+
+- **Sport heute**, ganz am Ende der Ausgabe (auch in Kurz- und Feierabend-Ausgabe): Würzburg Baskets, BBL-Topspiele, EuroLeague, EuroCup,
+  Bundesliga, DFB-Pokal, Europapokal mit deutschen Klubs, internationale Spitzenspiele und NFL, mit Uhrzeit und Sender oder Stream.
+  Spiele bis 6 Uhr früh zählen noch zum Tag.
+- **Ergebnisse seit gestern** darunter, an spielfreien Tagen das nächste Spiel der Baskets. Alles Übrige steckt unter „Weitere Spiele“.
+- **👍/👎 je Spiel** lernt Wettbewerb und Teams, wirkt ab dem nächsten Abruf und verblasst mit 3 % pro Tag. Würzburg ist immer dabei.
+- **Sender** nach Rechtelage 2026/27; frei empfangbare Spiele aus dem Stream-Kalender. Ist der älter als 3 Tage, steht das dabei.
+- Abschaltbar unter Themen → Einstellungen. MORGENBLATT-Zeile unverändert, kein neuer Java-Code. 13 neue Selbsttests (245).
+
 ## 2.14 (2026-12-23)
 
 - **Wissensspeicher befragen**: „Frag deine Zeitung“ sucht in 14 Tagen, 3 Monaten oder allem, was gesammelt ist; die Wahl bleibt.
