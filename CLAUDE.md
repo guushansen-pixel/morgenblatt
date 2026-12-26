@@ -30,7 +30,7 @@ APK bauen über den Wrapper (Brücke `MbAndroid`, Schalter `-Online`):
 
 ```powershell
 cd "D:\claude code projects\morgenblatt"
-.\build.ps1 -VersionName "2.17" -VersionCode 29 -Release   # signiert -> dist\morgenblatt-<v>.apk
+.\build.ps1 -VersionName "2.18" -VersionCode 30 -Release   # signiert -> dist\morgenblatt-<v>.apk
 ```
 
 Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
@@ -94,9 +94,11 @@ HealthLog-Übergabe, Sicherung und Datenumzug nur an der Release-App prüfen. De
 - Stilles Lernen (2.2): `signal(it, type)` mit Gewichten `SIG`, `signalStep` (rein),
   `db.sig` (`morgenblatt.signals.v1`); `settleSkips` in `makeEdition` für fertig
   gelesene Ausgaben früherer Tage (`e.done`, markiert `e.settled`).
-- Free-TV/Prime (2.2): `tvGames` liest `matches.json` des Stream-Kalenders (Felder
-  `offers[].c/ch`, `channels[].access`, `pay.DE`). Prime Video DE steht dort bisher
-  selten, liveonsat listet es kaum.
+- Freie Sender (2.18, vorher `matches.json` des stillgelegten Stream-Kalenders): `fetchTv` holt `LOS_DE` und an Spieltagen `LOS_EU` von liveonsat.com
+  (`losPages(Tag)`, je Seite höchstens alle 6 h, keine Umgehung bei 403), Speicher `morgenblatt.tv.v1` {Adresse: {at, f}}. `parseLos` (rein) kennt beide
+  Schreibweisen (`class = x` vom Server, `class="x"` aus dem Browser). Frei ist nur, was in `LOS_FREE` steht. `primeTue` = Dienstags-Topspiel, gilt bis 2026/27.
+  `tvGames(free, games, now)` macht die Zeilen in den Zahlen, `sportTv` nutzt `tvFree()`. Browser: `mbDebug.tvT`. Kein OpenLigaDB-/EuroLeague-Abruf
+  mehr nötig, die Spiele kommen von sportschau.de. Europapokal-Seiten noch nicht mit echten Daten geprüft (nächste Spieltage im Januar).
 - Health-OS (2.2): `healthText` (rein) / `sendHealth` über `window.HealthOS`
   (`android-src/HealthOsBridge.java`, Kopie aus health-logger). Format an den
   Debrief-Skill gekoppelt (Abschnitt „Morgenzeitung“), nur gemeinsam ändern.
@@ -170,8 +172,8 @@ HealthLog-Übergabe, Sicherung und Datenumzug nur an der Release-App prüfen. De
   `askScore` (rein; Schwelle ab 600 Meldungen `sd * sqrt(2 ln n)`, 0,07 bis 0,09, am Gerät noch ungeeicht) -> `askRank`/`themePick`, `askOrder`, `askRead`, `askSnip`,
   `askAnswer` (Quellen-Nummern), `themeMonths`/`themeText`, `archStats`/`archLabel`, `archClear` (Gelöschtes in `morgenblatt.arch.v1` `no`). Browser: `mbDebug.askT`.
 - 2.15, Sport heute: `SPORT` (Wettbewerbe: Grundwert, Höchstzahl, Sender nach Rechtelage, **jede Saison prüfen**), `SPORT_SLUG`. Quellen: Tagesseite
-  `hsDay(Tag)` von sportschau.de (seit 2.17 alle Sportarten) (HTML, `parseHs`), `BBL_URL` (nächstes Würzburg-Spiel), ESPN `NFL_URL` (`parseNfl`), freie Sender aus `SK_URL`
-  (`sportFree`). Rein: `sportTv`, `sportScore`, `sportLearn`, `sportPick`, `sportLearned`. `fetchSport` in `refresh` und `evening`, `sportHtml` (nur `SPORT_PAPER` 3 Spiele, ohne Daumen) vor dem Abschluss,
+  `hsDay(Tag)` von sportschau.de (seit 2.17 alle Sportarten) (HTML, `parseHs`), `BBL_URL` (nächstes Würzburg-Spiel), ESPN `NFL_URL` (`parseNfl`), freie Sender aus `tvFree()`
+  (seit 2.18). Rein: `sportTv`, `sportScore`, `sportLearn`, `sportPick`, `sportLearned`. `fetchSport` in `refresh` und `evening`, `sportHtml` (nur `SPORT_PAPER` 3 Spiele, ohne Daumen) vor dem Abschluss,
   `renderSport` füllt den Tab „Sport“ (alles, Daumen), `sportLoad` lädt dort nach (beim Öffnen ab 15 Min Alter), `sportTab` blendet ihn mit der Einstellung aus.
   Speicher `morgenblatt.sport.v1` {g, sk, w gelernt, pw = Stand beim Abruf (Auswahl), v Daumen}. Browser: `mbDebug.sport()`.
 - 2.16, Einordnung: `g.rd` Runde (Kopfzeilen in `parseHs`, `nflRound`), `g.rec` NFL-Bilanz, `sport.tb` {Wettbewerb: {at, t}} aus `parseTab` (`HS_URL` + `SPORT_TAB` + `/tabelle`,
@@ -210,4 +212,4 @@ HealthLog-Übergabe, Sicherung und Datenumzug nur an der Release-App prüfen. De
 16. Lagebilder lernen aus Korrekturen, Wissensspeicher sammelt (2.12)
 17. Kurzausgabe, Lernen durch Lesen, Warum für dich (2.13)
 18. Wissensspeicher befragen, Themenseite (2.14)
-19. Sport-Tab mit Uhrzeit, Sender und Daumen, das Wichtigste in der Ausgabe (2.15), Bilanz und Runde je Spiel (2.16), mehr Sportarten und Statistik (2.17)
+19. Sport-Tab mit Uhrzeit, Sender und Daumen, das Wichtigste in der Ausgabe (2.15), Bilanz und Runde je Spiel (2.16), mehr Sportarten und Statistik (2.17), freie Sender direkt (2.18)
