@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.18 (2026-12-26)
+
+- **Free-TV-Hinweise ohne Stream-Kalender:** Die App holt die freien Sender jetzt selbst von liveonsat.com, für Bundesliga, 2. Bundesliga, DFB-Pokal
+  und Europapokal. Der Stream-Kalender ist stillgelegt, sein letzter Stand war vom 12.12.
+- Eine Seite am Tag, die Europapokal-Seiten nur an ihren Spieltagen, jede höchstens alle 6 Stunden. Fällt die Seite aus, bleibt der letzte Stand.
+- In den Zahlen des Morgens stehen auch Länderspiele mit Deutschland im freien Fernsehen, etwa die Handball-WM.
+- Kein neuer Java-Code. 5 neue Selbsttests (275).
+
 ## 2.17 (2026-12-26)
 
 - **Mehr große Sportereignisse** im Tab „Sport“: Formel 1, Biathlon, Skispringen mit Vierschanzentournee, Ski alpin, Tour de France, Darts-WM,

@@ -27,7 +27,7 @@ Cloud-KI.
 - **Lesemodus** (2.1): 📖 liest den Artikel in der App, Texte werden vorab geholt.
 - **Du bist durch** (2.1): Abschlusskarte mit Lesezeit und Tagen in Folge.
 - **Lernen ohne Daumen** (2.2): Lesen, Öffnen, ✨ und 🔖 zählen als Teil-👍, Übersprungenes leicht dagegen.
-- **Free-TV/Prime** (2.2): Spiele des Tages aus dem Stream-Kalender.
+- **Free-TV/Prime** (2.2): Spiele des Tages im freien Fernsehen, seit 2.18 direkt von liveonsat.com.
 - **Health-OS** (2.2): MORGENBLATT-Zeile still an HealthLog.
 - **Geschichten der Woche** (2.2): Zeitleiste und Nano-Dossier im Archiv.
 - **Wetter** (2.3): Bergtheim mit DWD-Warnungen in den Zahlen des Morgens.
@@ -66,8 +66,8 @@ Cloud-KI.
 | FC Bayern | api.openligadb.de/getmatchesbyteam/Bayern/1/1 |
 | NBA-Deutsche | site.web.api.espn.com/…/athletes/<id>/gamelog (IDs in `NBA_IDS`) |
 | Baskets | Schlagzeilen der Rubrik mit Spielstand (BBL-API braucht Anmeldung) |
-| Free-TV/Prime heute | raw.githubusercontent.com/guushansen-pixel/stream-kalender/main/data/matches.json |
-| Sport heute (2.15) | sportschau.de (Tagesseite aller Sportarten, BBL-Spieltag, Tabellen, Spielplan der Darts-WM), site.api.espn.com (NFL, NBA, Torschützen), easycredit-bbl.de (Topscorer, Spielbogen, freie Spiele), Stream-Kalender (freie Sender) |
+| Free-TV/Prime heute | liveonsat.com (Deutschland täglich, Europapokal an Spieltagen, höchstens alle 6 Stunden) |
+| Sport heute (2.15) | sportschau.de (Tagesseite aller Sportarten, BBL-Spieltag, Tabellen, Spielplan der Darts-WM), site.api.espn.com (NFL, NBA, Torschützen), easycredit-bbl.de (Topscorer, Spielbogen, freie Spiele), liveonsat.com (freie Sender) |
 | Bild des Tages (2.10) | science.nasa.gov/feed/apod-basic/ (RSS), de.wikipedia.org/api/rest_v1/feed/featured/JJJJ/MM/TT (Feld `image`) |
 - **Bewertung**: Grundwert, plus Rubrik-Gewicht, Quelle, gelernte
   Titelwörter, Stichwort-Treffer der Rubrik und Mehrfach-Quellen, minus Alter
