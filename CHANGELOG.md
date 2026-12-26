@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.17 (2026-12-26)
+
+- **Mehr große Sportereignisse** im Tab „Sport“: Formel 1, Biathlon, Skispringen mit Vierschanzentournee, Ski alpin, Tour de France, Darts-WM,
+  Handball-WM, -EM und -Bundesliga, Eishockey-WM und DEL, Tennis (große Turniere: Deutsche und ab dem Halbfinale), NBA und Serie A.
+  Davon erscheint nur eine Auswahl, damit der Tab nicht überläuft; 👍/👎 verschiebt sie wie bisher.
+- **Spiele mit 👍 stehen auch in der Zeitung**, am nächsten Morgen mit Ergebnis. 👎 hält ein Spiel dort heraus. Ohne Daumen bleiben es die
+  drei wichtigsten Spiele, dazu mindestens zwei Ergebnisse seit gestern (Baskets immer).
+- **Ergebnisse mit Statistik:** Platz und Bilanz, Viertel, Drittel, Sätze oder Halbzeit. Fußball mit Torschützen, Platzverweisen, Ballbesitz, Schüssen
+  und Ecken; NFL und NBA mit den besten Spielern; BBL mit Topscorer, bei den Baskets und Spielen mit 👍 mit besten Werfern, Rebounds, Assists und Dreiern;
+  Rennen mit den ersten drei.
+- **Freie BBL-Spiele** (Sport Bild Stream) stehen jetzt dabei, auch beim nächsten Spiel der Baskets.
+- Eine Tagesseite von sportschau.de für alle Sportarten statt zwei. Neu: easycredit-bbl.de und ESPN für NBA und Fußball. Torschützen lädt die App nach, die Ausgabe wartet
+  nicht darauf. Kein neuer Java-Code. 15 neue Selbsttests (270).
+
 ## 2.16 (2026-12-25)
 
 - **Wie gut sind die Teams?** Unter jedem anstehenden Spiel steht die Bilanz: in der NFL etwa „11-3 gegen 12-2“, sonst Tabellenplatz
