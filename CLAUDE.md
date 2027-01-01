@@ -30,7 +30,7 @@ APK bauen über den Wrapper (Brücke `MbAndroid`, Schalter `-Online`):
 
 ```powershell
 cd "D:\claude code projects\morgenblatt"
-.\build.ps1 -VersionName "2.18" -VersionCode 30 -Release   # signiert -> dist\morgenblatt-<v>.apk
+.\build.ps1 -VersionName "2.18.1" -VersionCode 31 -Release   # signiert -> dist\morgenblatt-<v>.apk
 ```
 
 Release auf GitHub (`guushansen-pixel/morgenblatt`) danach mit
@@ -95,7 +95,9 @@ HealthLog-Übergabe, Sicherung und Datenumzug nur an der Release-App prüfen. De
   `db.sig` (`morgenblatt.signals.v1`); `settleSkips` in `makeEdition` für fertig
   gelesene Ausgaben früherer Tage (`e.done`, markiert `e.settled`).
 - Freie Sender (2.18, vorher `matches.json` des stillgelegten Stream-Kalenders): `fetchTv` holt `LOS_DE` und an Spieltagen `LOS_EU` von liveonsat.com
-  (`losPages(Tag)`, je Seite höchstens alle 6 h, keine Umgehung bei 403), Speicher `morgenblatt.tv.v1` {Adresse: {at, f}}. `parseLos` (rein) kennt beide
+  (`losPages(Tag)`, je Seite höchstens alle 6 h, keine Umgehung bei 403), Speicher `morgenblatt.tv.v1` {Adresse: {at, f, no = letzte Ablehnung}}.
+  Seit 2.18.1 zählt die Pause auch nach HTTP-Fehler oder Wartungsseite (`tvDue`/`tvPut`, rein; der alte Stand bleibt), Versuche ohne Netz zählen nicht. `losUrls` nimmt nur, was zum
+  nächsten Vorab-Abruf (`nextMorn`) fällig ist, `fetchTv` ruft dafür `syncMorning`. Scheitert der Vorab-Abruf selbst, versucht es die App beim Öffnen einmal neu (Java meldet den Grund nicht). `parseLos` (rein) kennt beide
   Schreibweisen (`class = x` vom Server, `class="x"` aus dem Browser). Frei ist nur, was in `LOS_FREE` steht. `primeTue` = Dienstags-Topspiel, gilt bis 2026/27.
   `tvGames(free, games, now)` macht die Zeilen in den Zahlen, `sportTv` nutzt `tvFree()`. Browser: `mbDebug.tvT`. Kein OpenLigaDB-/EuroLeague-Abruf
   mehr nötig, die Spiele kommen von sportschau.de. Europapokal-Seiten noch nicht mit echten Daten geprüft (nächste Spieltage im Januar).
@@ -173,16 +175,16 @@ HealthLog-Übergabe, Sicherung und Datenumzug nur an der Release-App prüfen. De
   `askAnswer` (Quellen-Nummern), `themeMonths`/`themeText`, `archStats`/`archLabel`, `archClear` (Gelöschtes in `morgenblatt.arch.v1` `no`). Browser: `mbDebug.askT`.
 - 2.15, Sport heute: `SPORT` (Wettbewerbe: Grundwert, Höchstzahl, Sender nach Rechtelage, **jede Saison prüfen**), `SPORT_SLUG`. Quellen: Tagesseite
   `hsDay(Tag)` von sportschau.de (seit 2.17 alle Sportarten) (HTML, `parseHs`), `BBL_URL` (nächstes Würzburg-Spiel), ESPN `NFL_URL` (`parseNfl`), freie Sender aus `tvFree()`
-  (seit 2.18). Rein: `sportTv`, `sportScore`, `sportLearn`, `sportPick`, `sportLearned`. `fetchSport` in `refresh` und `evening`, `sportHtml` (nur `SPORT_PAPER` 3 Spiele, ohne Daumen) vor dem Abschluss,
+  (seit 2.18). Rein: `sportTv`, `sportScore`, `sportLearn`, `sportPick`, `sportLearned`. `fetchSport` in `refresh` und `evening`, `sportHtml` (Auswahl `sportPaper`: 3 Spiele, dazu Baskets, 👍 und mind. 2 Ergebnisse, ohne Daumen) vor dem Abschluss,
   `renderSport` füllt den Tab „Sport“ (alles, Daumen), `sportLoad` lädt dort nach (beim Öffnen ab 15 Min Alter), `sportTab` blendet ihn mit der Einstellung aus.
-  Speicher `morgenblatt.sport.v1` {g, sk, w gelernt, pw = Stand beim Abruf (Auswahl), v Daumen}. Browser: `mbDebug.sport()`.
+  Speicher `morgenblatt.sport.v1` {g, w gelernt, pw = Stand beim Abruf (Auswahl), v Daumen}. Browser: `mbDebug.sport()`.
 - 2.16, Einordnung: `g.rd` Runde (Kopfzeilen in `parseHs`, `nflRound`), `g.rec` NFL-Bilanz, `sport.tb` {Wettbewerb: {at, t}} aus `parseTab` (`HS_URL` + `SPORT_TAB` + `/tabelle`,
   Pokale über `SPORT_CUP` aus der Liga, K.-o.-Runden ohne Tabelle: `SPORT_KO`). `sportInfo` (rein) -> {rec, mark}, `sportMark` setzt `g.sp` für `sportScore`; `fetchTabs` läuft nach `fetchSportNow` nebenher.
-  Nationalmannschaften: `SPORT_NAT` (WM/EM ganz, mit `de` nur Deutschland, nur Männer), ohne Tabelle; Sender der WM 2030 offen.
+  Nationalmannschaften: `SPORT_NAT` (WM/EM ganz, mit `de` nur Deutschland; Fußball und Basketball nur Männer, Handball auch Frauen mit `g.f`), ohne Tabelle; Sender der WM 2030 offen.
 - 2.17, mehr Sport: `SPORT`-Felder `few` (nur Auswahl zeigen, Rest faellt weg), `race` (Rennen ohne Gegner: `g.h` Titel, `g.p` Podium), `fde` (frei nur mit Deutschland); `SPORT_RACE` (Sportart in der Adresse),
   `SPORT_TEN` (Turnier -> Sender), `parseDarts` (Spielplan-Artikel, nur 10.12. bis 4.1.: `dartsTime`). `parseNfl(j, 'nba')` liest auch die NBA (`nbaUrl(US-Tag)`). Zeitung: `sportPaper` (rein; 👍 und Baskets fest, 👎 raus).
   Statistik: `sportStat` (rein) aus `g.q` (Abschnitte), `g.st` (NFL/NBA) und `sport.st` {Spiel: {t Zeilen, b BBL-Spielnummer, at, full}}; `fetchStats` laeuft nebenher: `parseGoals` (ESPN je Wettbewerb und Tag,
-  `SPORT_ESPN`), `parseBbl`/`parseBblGame` (`__NEXT_DATA__` von easycredit-bbl.de). `sport.bf` = freie BBL-Spiele. Am PC mit echten Seiten geprueft, Handball-WM-Sender und EuroLeague-Topscorer offen.
+  `SPORT_ESPN`), `parseBbl`/`bblStat`/`parseBblGame` (`__NEXT_DATA__` von easycredit-bbl.de). `sport.bf` = freie BBL-Spiele. Am PC mit echten Seiten geprueft, EuroLeague-Topscorer offen. Handball-WM frei bei ProSieben/Sat.1/Joyn bis 2031, EM bei ARD/ZDF, je Männer und Frauen.
 - Adresse (2.5): Seite unter `https://appassets.androidplatform.net/www/` (`AssetHost.java`),
   erster Start über `www/migrate.html` (`MbMigrate.java`) – localStorage hängt an der Adresse.
   Fundus: `MbAndroid.fundusIndex` -> `content://com.daniel.fundus.index/cards`, `openFundus`.
