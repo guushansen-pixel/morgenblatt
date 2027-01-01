@@ -956,9 +956,9 @@ const OLDB_BAYERN = 'https://api.openligadb.de/getmatchesbyteam/Bayern/1/1';
 const NBA_IDS = [['Schröder', 3032979], ['F. Wagner', 4566434], ['M. Wagner', 3150844], ['da Silva', 4702382], ['Hukporti', 4871141], ['Kleber', 2960236]];
 const gamelogUrl = id => 'https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/athletes/' + id + '/gamelog';
 // Freie Sender (seit 2.18 direkt, vorher ueber den Stream-Kalender): liveonsat.com nennt je Spiel alle Sender mit Uhrzeit in UTC.
-// Eine grosse Seite fuer Deutschland, die Europapokal-Seiten nur an ihren Spieltagen; jede hoechstens alle 6 Stunden (kleine private Seite, sparsam abrufen).
+// Eine grosse Seite fuer Deutschland, die Europapokal-Seiten nur an ihren Spieltagen; jede hoechstens alle 6 Stunden, auch nach einer Ablehnung (kleine private Seite, sparsam abrufen).
 const LOS = 'https://liveonsat.com/', LOS_DE = LOS + 'europe-germany-all-football.php', LOS_EU = ['champions-league', 'europa-league', 'europa-conference-league'].map(x => LOS + 'club-uefa-' + x + '.php');
-const LOS_COMP = [[/German 1\. Bundesliga/i, 'bl'], [/German 2\. Bundesliga/i, 'bl2'], [/DFB-Pokal|German Cup/i, 'dfb'], [/^(?!.*(women|frauen|youth)).*Champions League/i, 'cl'], [/^(?!.*(women|frauen)).*Europa League/i, 'uel'], [/^(?!.*(women|frauen)).*Conference League/i, 'uecl']];
+const LOS_COMP = [[/German 1\. Bundesliga/i, 'bl'], [/German 2\. Bundesliga/i, 'bl2'], [/DFB-Pokal|German Cup/i, 'dfb'], [/Champions League/i, 'cl'], [/Europa League/i, 'uel'], [/Conference League/i, 'uecl']], LOS_NO = /women|frauen|youth/i;   // LOS_NO: Wettbewerbe der Frauen und der Jugend heissen sonst gleich
 // Nur was in Deutschland wirklich frei ist (Liste aus dem Stream-Kalender); „unverschluesselt per Satellit“ auf der Seite heisst das nicht
 const LOS_FREE = [[/^(ARD\b|Das Erste)/i, 'Das Erste'], [/^ZDF/i, 'ZDF'], [/^RTL Deutschland/i, 'RTL'], [/^(RTL )?Nitro/i, 'NITRO'], [/^Sat\.?1\b/i, 'Sat.1'], [/^Joyn$/i, 'Joyn'], [/^ProSieben/i, 'ProSieben'],
   [/^Sport1( Deutschland)?( HD)?$|^Sport1 Live/i, 'SPORT1'], [/^Eurosport 1 Deutschland/i, 'Eurosport 1'], [/^WELT( TV)?( HD)?$/i, 'WELT'], [/^(NDR|WDR|BR|MDR|HR|SWR|SR|RBB) Fernsehen/i, '']];   // '' = Name von der Seite
@@ -970,13 +970,13 @@ function losPages(day) {
 }
 /** Sender-Seite (rein): [{c, ko, h, a, ch: freie Sender, pr: 2 = Prime Video}], nur Spiele mit freiem Sender oder Prime; null, wenn es keine Senderseite ist. */
 function parseLos(html) {
-  html = String(html || ''); if (!/data-timestamp|comp_head|liveonsat/i.test(html)) return null;
+  html = String(html || ''); if (!/data-timestamp|comp_head/i.test(html)) return null;
   const out = [], re = /<span\s+class\s*=\s*"?comp_head"?\s*>([^<]*)<|<div\s+class\s*=\s*"?blockfix"?\s*>/gi, txt = x => stripHtml(x).replace(/\s+/g, ' ').trim();
   const marks = []; let m, head = '';
   while ((m = re.exec(html))) marks.push([m.index, m[1]]);
   marks.forEach(([at, hd], i) => {
     if (hd !== undefined) { head = txt(hd); return; }
-    const c = (LOS_COMP.find(x => x[0].test(head)) || [])[1]; if (!c) return;
+    const c = LOS_NO.test(head) ? '' : (LOS_COMP.find(x => x[0].test(head)) || [])[1]; if (!c) return;
     const b = html.slice(at, (marks[i + 1] || [html.length])[0]), ts = +(/data-timestamp\s*=\s*"?(\d+)/.exec(b) || [])[1];
     const T = txt((/class\s*=\s*"?fLeft"?\s+style="[^"]*">([^<]+)<\/div>/.exec(b) || [])[1] || '').split(/\s+v\s+/); if (!ts || T.length !== 2) return;
     const ch = []; let pr = 0;
@@ -990,15 +990,19 @@ function parseLos(html) {
   });
   return out;
 }
-let tv = load('morgenblatt.tv.v1', {}), tvBusy = null;   // {Adresse: {at, f}}
-/** Senderseiten holen, soweit aelter als 6 Stunden; scheitert eine, bleibt ihr alter Stand. Zahlen und Sport teilen sich den Abruf. */
+let tv = load('morgenblatt.tv.v1', {}), tvBusy = null;   // {Adresse: {at, f, no: letzte Ablehnung}}
+/** Darf die Seite wieder abgerufen werden (rein)? Erst 6 Stunden nach dem letzten Stand und nach der letzten Ablehnung. */
+const tvDue = (e, now) => !e || now - Math.max(e.at || 0, e.no || 0) > 6 * H;
+/** Neuer Eintrag einer Seite (rein): mit Spielen frisch, sonst (abgelehnt, Wartungsseite) bleibt der alte Stand und die Ablehnung zaehlt. */
+const tvPut = (e, f, now) => f ? { at: now, f } : Object.assign({}, e, { no: now });
+/** Faellige Senderseiten holen. Ohne Netz zaehlt der Versuch nicht, dann hat er die Seite nicht erreicht. Zahlen und Sport teilen sich den Abruf. */
 function fetchTv(usePre) {
   if (tvBusy) return tvBusy;
-  const now = Date.now(), need = losPages(ymd(now)).filter(u => !tv[u] || now - tv[u].at > 6 * H);
+  const now = Date.now(), need = losPages(ymd(now)).filter(u => tvDue(tv[u], now));
   if (!need.length) return Promise.resolve(tv);
-  return tvBusy = Promise.all(need.map(u => getText(u, usePre).then(parseLos).then(f => { if (f) tv[u] = { at: now, f }; }).catch(() => null))).then(() => {
-    Object.keys(tv).forEach(u => { if (now - tv[u].at > 14 * D) delete tv[u]; });
-    store('morgenblatt.tv.v1', tv); return tv;
+  return tvBusy = Promise.all(need.map(u => getText(u, usePre).then(parseLos, e => { if (/^HTTP \d/.test(e && e.message)) return null; throw e; }).then(f => { tv[u] = tvPut(tv[u], f, now); }).catch(() => null))).then(() => {
+    Object.keys(tv).forEach(u => { if (now - Math.max(tv[u].at || 0, tv[u].no || 0) > 14 * D) delete tv[u]; });
+    store('morgenblatt.tv.v1', tv); syncMorning(); return tv;   // der Vorab-Abruf laesst gerade Geholtes aus
   }).finally(() => { tvBusy = null; });
 }
 const tvFree = () => Object.values(tv).reduce((l, p) => l.concat(p.f || []), []);
@@ -1011,7 +1015,7 @@ function tvGames(free, games, now) {
   (free || []).filter(x => on(x.ko)).forEach(x => add(x.ko, x.c === 'bl2' ? '2. Bundesliga' : SPORT[x.c].n, x.h, x.a, x.ch ? x.ch + ' (frei)' : 'Prime Video'));
   (games || []).filter(g => g.s !== 'post' && on(g.ko)).forEach(g => {
     const S = SPORT[g.c];
-    if (SPORT_NAT.test(g.c) && isDe(g) && (S.fr || S.fde)) add(g.ko, S.n, g.h, g.a, (S.fr || S.fde) + ' (frei)');
+    if (SPORT_NAT.test(g.c) && isDe(g) && (S.fr || S.fde)) add(g.ko, S.n + (g.f ? ' Frauen' : ''), g.h, g.a, (S.fr || S.fde) + ' (frei)');   // Handball: Rechte gelten fuer Frauen und Maenner (WM bis 2031, am 2027-01-01 geprueft)
     else if (primeTue(g.c, g.ko, g.h, g.a) && !(free || []).some(x => x.c === 'cl' && Math.abs(x.ko - g.ko) < 2 * H && (x.pr || sameTeam(x.h, g.h) || sameTeam(x.a, g.a)))) add(g.ko, S.n, g.h, g.a, 'vielleicht Prime Video (Dienstags-Topspiel)');
   });
   return out.sort((a, b) => a.at - b.at).slice(0, 4);
@@ -1139,8 +1143,10 @@ async function fetchFF(J, now) {
   try { const j = await J(FF_URL); if (Array.isArray(j)) { store('morgenblatt.ffcal.v1', { at: now, j }); return j; } } catch (e) { }
   return c ? c.j : null;
 }
-/** Senderseiten fuer den naechsten Vorab-Abruf. */
-function losUrls() { const n = new Date(); return losPages(ymd(n.getHours() * 60 + n.getMinutes() < db.settings.mHour * 60 + db.settings.mMin ? n.getTime() : n.getTime() + D)); }
+/** Zeitpunkt des naechsten Vorab-Abrufs. */
+function nextMorn() { const n = new Date(), at = d => new Date(n.getFullYear(), n.getMonth(), n.getDate() + d, db.settings.mHour, db.settings.mMin).getTime(); return at(0) > n.getTime() ? at(0) : at(1); }
+/** Senderseiten fuer den naechsten Vorab-Abruf, nur wenn sie dann wieder faellig sind. */
+function losUrls() { const m = nextMorn(); return losPages(ymd(m)).filter(u => tvDue(tv[u], m)); }
 function numberUrls() { return [CG_URL, OLDB_BAYERN, OM_URL, BS_URL].concat(losUrls(), QUOTES.map(q => yahooUrl(q[1])), NBA_IDS.map(x => gamelogUrl(x[1]))); }
 const fmtNum = (v, d) => Number(v).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
 const fmtPct = ch => (ch > 0 ? '+' : ch < 0 ? '−' : '±') + fmtNum(Math.abs(ch), 1) + ' %';
@@ -1522,6 +1528,8 @@ function parseBbl(html) {
   })));
   return out;
 }
+/** Statistik-Eintrag eines BBL-Ergebnisses (rein): neu anlegen oder den Topscorer nachtragen, wenn er beim ersten Abruf noch fehlte. */
+const bblStat = (old, m) => old && (old.t.length || !m.ts) ? old : Object.assign({}, old, { t: m.ts ? [m.ts] : [], b: m.id });
 /** Spielbogen der BBL-Seite (rein): die zwei besten Werfer je Team und die Teamwerte als Zeilen. */
 function parseBblGame(html) {
   const P = nextData(html), S = P && P.initialGameStats, G = P && P.initialGameData; if (!S || !G || !S.homeTeam || !S.guestTeam) return null;
@@ -1635,8 +1643,7 @@ const sportYest = day => ymd(Date.parse(day + 'T12:00:00') - D);
 function sportDay(day) { const y = sportYest(day); return [hsDay(day), hsDay(y), nbaUrl(day), nbaUrl(y), BBL_URL, NFL_URL].concat(dartsTime(Date.parse(day + 'T12:00:00')) ? DARTS_URL : []); }
 function sportUrls() {
   if (db.settings.sport === false) return [];
-  const n = new Date(), next = n.getHours() * 60 + n.getMinutes() < db.settings.mHour * 60 + db.settings.mMin ? n.getTime() : n.getTime() + D;
-  return sportDay(ymd(next)).concat(BBL_SITE, db.settings.numbers ? [] : losUrls());   // sonst stehen sie schon in numberUrls()
+  return sportDay(ymd(nextMorn())).concat(BBL_SITE, db.settings.numbers ? [] : losUrls());   // sonst stehen sie schon in numberUrls()
 }
 let sportBusy = null;
 function fetchSport(usePre) {
@@ -1663,7 +1670,7 @@ async function fetchSportNow(usePre) {
   sport.pw = clone(w);   // Auswahl mit dem Stand von jetzt: ein Daumen verschiebt nichts unter dem Finger, er wirkt ab dem naechsten Abruf
   const v = {}; sport.g.forEach(g => { if ((sport.v || {})[g.id]) v[g.id] = sport.v[g.id]; }); sport.v = v;
   const os = sport.st || {}, st = sport.st = {}; sport.g.forEach(g => { if (os[g.id]) st[g.id] = os[g.id]; });
-  (bb || []).filter(m => m.r).forEach(m => { const g = sport.g.find(x => /^(bbl|bblp)$/.test(x.c) && x.s === 'post' && sameGame(x, m)); if (g && !st[g.id]) st[g.id] = { t: m.ts ? [m.ts] : [], b: m.id }; });
+  (bb || []).filter(m => m.r).forEach(m => { const g = sport.g.find(x => /^(bbl|bblp)$/.test(x.c) && x.s === 'post' && sameGame(x, m)); if (g) st[g.id] = bblStat(st[g.id], m); });
   sport.at = now; sport.day = day; sportMark(); store('morgenblatt.sport.v1', sport);
   fetchTabs().catch(() => {}); fetchStats().catch(() => {});   // nicht abwarten: die Ausgabe soll nicht auf Tabellen und Torschuetzen warten
   return sport;
@@ -4665,6 +4672,11 @@ window.mbTests = function () {
   t('Senderseite: nur in Deutschland frei oder Prime, ohne Frauen', losR.map(x => [x.c, x.h, x.ch, x.pr].join()).join('|'), 'bl,FC Bayern München,Sat.1,0|cl,C,,2|dfb,E,Das Erste, ZDF,0');
   t('Senderseite: mit Anfuehrungszeichen dasselbe', JSON.stringify(parseLos(losT.replace(/class = (\w+) ?/g, 'class="$1" '))), JSON.stringify(losR));
   t('Senderseite: Fehlerseite ist kein leerer Stand', parseLos('<html>403 Forbidden</html>'), null);
+  const tvA = { at: 100 * H, f: [1] }, tvN = tvPut(tvA, null, 107 * H);   // 2.18.1
+  t('Senderseite: Wartungsseite loescht den alten Stand nicht', parseLos('<html><title>LiveOnSat</title>liveonsat.com is back soon</html>') === null && tvN.f.length === 1 && tvN.at === 100 * H, true);
+  t('Senderseite: 6 Stunden Pause auch nach Ablehnung', [[null, 1], [tvA, 105 * H], [tvA, 107 * H], [tvN, 112 * H], [tvN, 114 * H], [tvPut(null, null, 100 * H), 105 * H], [tvPut(tvN, [2], 114 * H), 119 * H]].map(x => +tvDue(x[0], x[1])).join(''), '1010100');
+  t('Senderseite: DFB-Pokal der Frauen ist nicht der DFB-Pokal', ['DFB-Pokal Frauen - Quarter Final', 'German Cup Women - Quarter Final', 'DFB-Pokal - Quarter Final'].map(c => parseLos(losH(c, losG(tvK(20, 20, 30), 'E', 'F', ['ZDF HD']))).length).join(), '0,0,1');
+  t('Free-TV: Handball-WM der Frauen heisst so', /Handball-WM Frauen: Deutschland – Norwegen/.test((tvGames([], [{ c: 'hwm', s: 'pre', f: 1, ko: tvK(15, 18, 0), h: 'Deutschland', a: 'Norwegen' }], tvK(15, 7, 0))[0] || {}).txt), true);
   t('Senderseiten: So, Di, Mi, Do, Endspiel', ['2026-12-27', '2027-01-19', '2027-01-20', '2027-01-21', '2027-05-29'].map(x => losPages(x).length).join(), '1,2,4,4,4');
   t('Free-TV: nur DE frei oder Prime, nur heute', tg.length, 2);
   t('Free-TV: Zeile', /^Heute \d\d:30 · Bundesliga: FC Bayern München – Werder Bremen · Sat\.1 \(frei\)$/.test(tg[0].txt), true);
@@ -4891,6 +4903,8 @@ window.mbTests = function () {
   const nx17 = o => '<script id="__NEXT_DATA__" type="application/json">' + JSON.stringify({ props: { pageProps: o } }) + '<\/script>', tm17 = (n, tlc, i) => ({ name: n, tlc, seasonTeamId: i });
   const bb17 = parseBbl(nx17({ preloadedWidgetData: { a: { past: [{ id: '7', scheduledTime: '2026-12-19T19:00:00Z', homeTeam: tm17('Fitness First Würzburg Baskets', 'WUE', '1'), guestTeam: tm17('SYNTAINICS MBC', 'MBC', '2'), result: { homeTeamFinalScore: 95, guestTeamFinalScore: 98 }, topScorer: { lastName: 'Simanic', seasonTeamId: '2' }, topScore: 22, tvChannel: [{ name: 'DYN' }] }],
     future: [{ id: '8', scheduledTime: '2026-12-27T17:00:00Z', homeTeam: tm17('BMA365 Bamberg Baskets', 'BAM', '3'), guestTeam: tm17('Fitness First Würzburg Baskets', 'WUE', '1'), result: {}, tvChannel: [{ name: 'DYN' }, { name: 'Sport Bild Stream' }] }] }, b: 'x' } }));
+  const bs0 = bblStat(undefined, { id: '7' }), bs1 = bblStat(Object.assign({ at: 5 }, bs0), { id: '7', ts: 'Topscorer: A' }), bsF = { t: ['Bogen'], b: '7', full: 1 };
+  t('Sport: BBL-Topscorer wird nachgetragen, Spielbogen bleibt', JSON.stringify([bs0, bs1, bblStat(bsF, { id: '7', ts: 'x' }) === bsF]), '[{"t":[],"b":"7"},{"at":5,"t":["Topscorer: A"],"b":"7"},true]');
   t('Sport: BBL-Seite mit Topscorer und freiem Stream', bb17.map(g => [g.id, (g.r || []).join(':'), g.ts || '', g.ch].join()).join('|') + '|' + (parseBbl('<p>') === null), '7,95:98,Topscorer: Simanic (MBC) mit 22 Punkten,|8,,,Sport Bild Stream|true');
   t('Sport: Spielbogen der BBL', (() => { const P = (a, b) => [a, b].map((x, i) => ({ points: x, seasonPlayer: { lastName: 'P' + x } })), S = (p, r) => ({ playerStats: p, gameStat: { totalRebounds: r, assists: 20, threePointShotsMade: 8, threePointShotsAttempted: 25 } }); return parseBblGame(nx17({ initialGameData: { homeTeam: { tlc: 'WUE' }, guestTeam: { tlc: 'MBC' } }, initialGameStats: { homeTeam: S(P(3, 20), 29), guestTeam: S(P(22, 0), 30) } })).join('|'); })(), 'WUE: P20 20, P3 3 · MBC: P22 22|Rebounds 29:30, Assists 20:20, Dreier 8/25 zu 8/25');
   t('Sport: Zeitung zeigt 👍 immer, 👎 nie, Baskets auch bei vielen 👍', (() => { const v = {}; [spL[1], spL[4], spL[5], spL[7]].forEach(g => { v[g.id] = 1; }); v[spL[2].id] = -1; const p = sportPaper(spL, {}, v, spT(9, 7)); return p.next.map(g => g.h).join() + '|' + sportPaper(spL, {}, {}, spT(9, 7)).next.length + '|' + p.res.length; })(), 'Telekom Baskets Bonn,Fulham FC,Hagen,Paris Basketball,Bamberg Baskets|3|1');

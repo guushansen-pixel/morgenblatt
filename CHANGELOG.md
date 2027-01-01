@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.18.1 (2027-01-01)
+
+- **Sparsamer bei liveonsat.com:** Lehnt die Seite einen Abruf ab, wartet die App jetzt ebenfalls 6 Stunden. Der Vorab-Abruf am Morgen lässt Seiten aus, die gerade erst geholt wurden.
+- **Freie Sender bleiben stehen**, wenn dort nur eine Wartungsseite kommt.
+- **BBL-Topscorer** wird nachgetragen, wenn er beim ersten Abruf noch fehlte.
+- **Frauenspiele:** Der DFB-Pokal der Frauen erscheint nicht mehr als DFB-Pokal der Männer, und die Handball-WM und -EM der Frauen heißt auch in den Zahlen des Morgens so.
+- Kein neuer Java-Code. 5 neue Selbsttests (280).
+
 ## 2.18 (2026-12-26)
 
 - **Free-TV-Hinweise ohne Stream-Kalender:** Die App holt die freien Sender jetzt selbst von liveonsat.com, für Bundesliga, 2. Bundesliga, DFB-Pokal
